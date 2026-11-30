@@ -14,6 +14,8 @@ import { ThemedBackdrop } from './components/ThemedBackdrop';
 import { RulebookModal } from './components/RulebookModal';
 import { CustomizerModal } from './components/CustomizerModal';
 import { BlueShellSkipOverlay } from './components/BlueShellSkipOverlay';
+import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
+import { THEME_UI } from '@/shared/themeMeta';
 import { useAuth } from '@/shared/context/AuthContext';
 import { useStageScale } from '@/shared/hooks/useStageScale';
 import { GameQuestion, RewardCard, GameTheme, RewardCardActionOptions, Team, QuestionType, BlockState } from '@/shared/types';
@@ -30,7 +32,16 @@ import {
   isBoardCleared,
   TurnBasedEvent,
 } from './engine';
-import { createGameBlocks, getDeckLength, makeBlankQuestion, TOTAL_BLOCKS } from './createBlocks';
+import {
+  clearPreparedShufflePlan,
+  createGameBlocks,
+  getDeckLength,
+  getSavedWorkingDeck,
+  isAutoShuffleEnabled,
+  loadPreparedShufflePlan,
+  makeBlankQuestion,
+  TOTAL_BLOCKS,
+} from './createBlocks';
 
 export { TOTAL_BLOCKS };
 
@@ -55,6 +66,10 @@ export function MarioPartyQuiz({
   const [lessonGoal, setLessonGoal] = useState(() => loadPartyLessonGoal(theme));
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+  const [isBoardExportPdfOpen, setIsBoardExportPdfOpen] = useState(false);
+  const [shuffleStateVersion, setShuffleStateVersion] = useState(0);
+  const bumpShuffleState = useCallback(() => setShuffleStateVersion(v => v + 1), []);
+  const handleOpenBoardPdf = useCallback(() => setIsBoardExportPdfOpen(true), []);
   // Game screens scale as a 16:9 stage; the Studio keeps normal desktop sizing
   useStageScale(!isCustomizerOpen);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -134,6 +149,18 @@ export function MarioPartyQuiz({
   const boardCleared = isBoardCleared(state);
   // Re-read whenever the working deck changes (blocks are persisted alongside)
   const deckLength = useMemo(() => getDeckLength(theme), [theme, blocks]);
+  const autoShuffleOn = useMemo(
+    () => isAutoShuffleEnabled(theme),
+    [theme, isCustomizerOpen, shuffleStateVersion]
+  );
+  const hasPreparedShuffle = useMemo(() => {
+    if (!autoShuffleOn) return false;
+    return loadPreparedShufflePlan(theme, getSavedWorkingDeck(theme)) !== null;
+  }, [theme, blocks, isCustomizerOpen, shuffleStateVersion, autoShuffleOn]);
+  const handleClearPreparedShuffle = useCallback(() => {
+    clearPreparedShufflePlan(theme, getSavedWorkingDeck(theme));
+    bumpShuffleState();
+  }, [theme, bumpShuffleState]);
 
   const persistQuestions = (updatedBlocks: typeof blocks) => {
     const rawQuestions = updatedBlocks.map(b => b.question);
@@ -350,6 +377,9 @@ export function MarioPartyQuiz({
             onOpenStudio={() => setIsCustomizerOpen(true)}
             onBackToLauncher={onExitToLauncher}
             deckLength={deckLength}
+            isShuffleEnabled={autoShuffleOn}
+            hasPreparedShuffle={hasPreparedShuffle}
+            onClearPreparedShuffle={handleClearPreparedShuffle}
           />
         )}
 
@@ -369,7 +399,9 @@ export function MarioPartyQuiz({
               onResetGame={() => dispatch({ type: 'RESTART_SETUP' })}
               onExitToLauncher={onExitToLauncher}
               onShuffleBoard={() => {
-                const shuffled = createGameBlocks(theme, undefined, true);
+                clearPreparedShufflePlan(theme);
+                bumpShuffleState();
+                const shuffled = createGameBlocks(theme, blocks.map(b => b.question), 'force');
                 dispatch({
                   type: 'SET_BLOCKS',
                   blocks: shuffled,
@@ -377,6 +409,7 @@ export function MarioPartyQuiz({
                   toast: `🎲 All ${shuffled.length} board questions & mystery blocks reshuffled!`,
                 });
               }}
+              onExportPdf={handleOpenBoardPdf}
               onNextTurn={() => dispatch({ type: 'PASS_TURN' })}
               openedCount={openedBlocksCount}
               totalBlocks={blocks.length}
@@ -490,6 +523,20 @@ export function MarioPartyQuiz({
             activeBankId={activeBankId}
             activeBankName={activeBankName}
             onActiveBankChange={handleActiveBankChange}
+            isLiveGame={view === 'board'}
+            onPreparedShuffleChange={bumpShuffleState}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isBoardExportPdfOpen && (
+          <ExportPdfModal
+            questions={blocks.map(b => b.question)}
+            deckName={activeBankName || THEME_UI[theme].gameTitle}
+            lessonGoal={lessonGoal}
+            isBoardOrder
+            onClose={() => setIsBoardExportPdfOpen(false)}
           />
         )}
       </AnimatePresence>

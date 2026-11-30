@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   FileDown,
@@ -14,9 +14,10 @@ import {
   FileText,
   Sparkles,
   Smartphone,
+  Shuffle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Question } from '@/shared/types';
+import { GameTheme, Question } from '@/shared/types';
 import { sounds } from '@/shared/utils/sound';
 import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 import {
@@ -28,12 +29,24 @@ import {
   formatPromptForPrint,
   getQuestionAnswer,
   getQuestionTypeDisplay,
+  prepareQuestionsForExport,
 } from '@/shared/utils/pdfExport';
+import {
+  PreparedShufflePlan,
+  applyShufflePlanToQuestions,
+  createShufflePlan,
+  loadPreparedShufflePlan,
+  savePreparedShufflePlan,
+} from '@/games/mario-party-quiz/createBlocks';
 
 interface ExportPdfModalProps {
   questions: Question[];
   deckName: string;
   lessonGoal?: string;
+  theme?: GameTheme;
+  isBoardOrder?: boolean;
+  autoShuffleEnabled?: boolean;
+  onPreparedShuffleChange?: () => void;
   onClose: () => void;
 }
 
@@ -47,9 +60,15 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
   questions,
   deckName,
   lessonGoal = '',
+  theme,
+  isBoardOrder = false,
+  autoShuffleEnabled = false,
+  onPreparedShuffleChange,
   onClose,
 }) {
   useBodyScrollLock();
+
+  const canUsePreparedShuffle = Boolean(!isBoardOrder && autoShuffleEnabled && theme);
 
   const [exportMode, setExportMode] = useState<ExportPdfMode>('cheat_sheet');
   const [orientation, setOrientation] = useState<AnswerOrientation>('upside_down');
@@ -63,28 +82,59 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
   const [isSimulatingFold, setIsSimulatingFold] = useState<boolean>(false);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
 
-  const populatedQuestions = useMemo(() => {
-    return questions.filter(
-      q => q.title && q.title.trim().length > 0 && q.title !== 'Blank Question'
-    );
-  }, [questions]);
+  const [orderMode, setOrderMode] = useState<'shuffled' | 'original'>(() =>
+    canUsePreparedShuffle ? 'shuffled' : 'original'
+  );
+  const [shufflePlan, setShufflePlan] = useState<PreparedShufflePlan | null>(() => {
+    if (!canUsePreparedShuffle || !theme) return null;
+    return loadPreparedShufflePlan(theme, questions) ?? createShufflePlan(questions);
+  });
+  const [isPlanLocked, setIsPlanLocked] = useState<boolean>(() => {
+    if (!canUsePreparedShuffle || !theme) return false;
+    return loadPreparedShufflePlan(theme, questions) !== null;
+  });
 
-  const activeQuestions = filterMode === 'populated_only' && populatedQuestions.length > 0
-    ? populatedQuestions
-    : questions;
+  const handleReshufflePlan = useCallback(() => {
+    if (!canUsePreparedShuffle) return;
+    sounds.playShuffle();
+    setShufflePlan(createShufflePlan(questions));
+    setIsPlanLocked(false);
+    setOrderMode('shuffled');
+    setPreviewIndex(0);
+  }, [canUsePreparedShuffle, questions]);
+
+  const orderedQuestions = useMemo(() => {
+    if (canUsePreparedShuffle && orderMode === 'shuffled' && shufflePlan) {
+      return applyShufflePlanToQuestions(questions, shufflePlan);
+    }
+    return questions;
+  }, [canUsePreparedShuffle, orderMode, shufflePlan, questions]);
+
+  const populatedCount = useMemo(() => {
+    return orderedQuestions.filter(
+      q => q.title && q.title.trim().length > 0 && q.title !== 'Blank Question'
+    ).length;
+  }, [orderedQuestions]);
+
+  const exportItems = useMemo(() => {
+    return prepareQuestionsForExport(orderedQuestions, filterMode);
+  }, [orderedQuestions, filterMode]);
 
   const cheatSheetItems = useMemo(() => {
-    return activeQuestions.map((q, idx) => ({
+    return exportItems.map(({ question: q, blockNumber }) => ({
       q,
       ans: getQuestionAnswer(q),
       qMeta: getQuestionTypeDisplay(q.type),
-      qNum: q.blockNumber || q.id || idx + 1,
+      qNum: blockNumber,
       prompt: formatPromptForPrint(q.title || '(Blank Question)'),
     }));
-  }, [activeQuestions]);
+  }, [exportItems]);
 
-  const currentPreviewQ = activeQuestions[previewIndex] || activeQuestions[0];
-  const totalCount = activeQuestions.length;
+  const totalCount = exportItems.length;
+  const safePreviewIndex = Math.min(previewIndex, Math.max(0, totalCount - 1));
+  const currentPreviewItem = exportItems[safePreviewIndex] || exportItems[0];
+  const currentPreviewQ = currentPreviewItem?.question;
+  const currentPreviewBlockNum = currentPreviewItem?.blockNumber ?? safePreviewIndex + 1;
 
   const answerInfo = useMemo(() => {
     return currentPreviewQ ? getQuestionAnswer(currentPreviewQ) : { answerText: '' };
@@ -96,12 +146,21 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
       : { label: 'QUESTION', text: [0, 0, 0], bg: [255, 255, 255], border: [200, 200, 200] };
   }, [currentPreviewQ]);
 
+  const lockPreparedShuffleIfActive = () => {
+    if (canUsePreparedShuffle && orderMode === 'shuffled' && shufflePlan && theme) {
+      savePreparedShufflePlan(theme, shufflePlan);
+      setIsPlanLocked(true);
+      onPreparedShuffleChange?.();
+    }
+  };
+
   const handleDownload = () => {
     try {
       setIsGenerating(true);
       sounds.playCoin();
+      lockPreparedShuffleIfActive();
       const filename = downloadDeckPdf({
-        questions: activeQuestions,
+        questions: orderedQuestions,
         deckName,
         lessonGoal,
         exportMode,
@@ -111,7 +170,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
         includeExplanations,
         includeOptionsList,
         showFoldLine,
-        filterMode: 'all',
+        filterMode,
       });
       toast.success(`Exported ${totalCount} questions as PDF`, {
         description: `Saved to ${filename}`,
@@ -128,8 +187,9 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
   const handlePreview = () => {
     try {
       sounds.playClick();
+      lockPreparedShuffleIfActive();
       openDeckPdfPreview({
-        questions: activeQuestions,
+        questions: orderedQuestions,
         deckName,
         lessonGoal,
         exportMode,
@@ -139,7 +199,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
         includeExplanations,
         includeOptionsList,
         showFoldLine,
-        filterMode: 'all',
+        filterMode,
       });
       toast.info('Opened PDF in new browser tab for print preview');
     } catch (e) {
@@ -153,7 +213,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
   }, [currentPreviewQ]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-md">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-md">
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -280,6 +340,82 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
               </div>
             </div>
 
+            {/* Question Order Status & Controls */}
+            {isBoardOrder ? (
+              <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/35 text-emerald-200 text-[0.6875rem] flex items-start gap-2.5">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold block text-emerald-300">Matches Live Board Order</span>
+                  Block numbers #1–#{orderedQuestions.length} match the current board on screen.
+                </div>
+              </div>
+            ) : canUsePreparedShuffle ? (
+              <div className="p-3 rounded-2xl bg-indigo-950/40 border border-indigo-400/30 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[0.6875rem] font-bold text-indigo-200 uppercase tracking-wider flex items-center gap-1.5">
+                    <Shuffle className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Question Order (Auto-Shuffle ON)</span>
+                  </span>
+                  {orderMode === 'shuffled' && (
+                    <button
+                      type="button"
+                      onClick={handleReshufflePlan}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/30 text-[0.6875rem] font-bold cursor-pointer transition-colors"
+                      title="Roll a new shuffled order"
+                    >
+                      <RotateCw className="w-3 h-3" />
+                      <span>Reshuffle</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      setOrderMode('shuffled');
+                      setPreviewIndex(0);
+                    }}
+                    className={`px-2.5 py-2 rounded-xl border text-[0.6875rem] font-semibold cursor-pointer transition-all text-left ${
+                      orderMode === 'shuffled'
+                        ? 'bg-emerald-500/20 border-emerald-400 text-white font-bold'
+                        : 'bg-black/30 border-white/10 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Shuffled (Matches Next Game)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      setOrderMode('original');
+                      setPreviewIndex(0);
+                    }}
+                    className={`px-2.5 py-2 rounded-xl border text-[0.6875rem] font-semibold cursor-pointer transition-all text-left ${
+                      orderMode === 'original'
+                        ? 'bg-slate-700 border-white/30 text-white font-bold'
+                        : 'bg-black/30 border-white/10 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Original Deck Order
+                  </button>
+                </div>
+
+                {orderMode === 'shuffled' ? (
+                  <p className="text-[0.6875rem] text-indigo-200/90 leading-snug">
+                    {isPlanLocked
+                      ? 'Already locked to match your next game start. Downloading or previewing keeps this shuffled order.'
+                      : 'Downloading or previewing locks this shuffled order so your next game matches the PDF block numbers.'}
+                  </p>
+                ) : (
+                  <p className="text-[0.6875rem] text-amber-300 leading-snug">
+                    Auto-Shuffle is on: starting the game will still randomize block numbers unless you switch Order to Sequential in Question Studio.
+                  </p>
+                )}
+              </div>
+            ) : null}
+
             {/* Cheat Sheet Helper Banner */}
             {exportMode === 'cheat_sheet' && (
               <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-200 text-[0.6875rem] flex items-start gap-2.5">
@@ -366,7 +502,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                       : 'bg-black/30 border-white/10 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  All Questions ({questions.length})
+                  All Questions ({orderedQuestions.length})
                 </button>
                 <button
                   type="button"
@@ -380,7 +516,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                       : 'bg-black/30 border-white/10 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Populated Only ({populatedQuestions.length})
+                  Populated Only ({populatedCount})
                 </button>
               </div>
             </div>
@@ -485,16 +621,16 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                 <FileText className="w-3.5 h-3.5" />
                 {exportMode === 'cheat_sheet'
                   ? `Live Cheat Sheet Preview (${totalCount} Questions)`
-                  : `Live Page Preview (${previewIndex + 1} of ${totalCount})`}
+                  : `Live Page Preview (${safePreviewIndex + 1} of ${totalCount})`}
               </span>
               {exportMode === 'cards' && (
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    disabled={previewIndex <= 0}
+                    disabled={safePreviewIndex <= 0}
                     onClick={() => {
                       sounds.playClick();
-                      setPreviewIndex(prev => Math.max(0, prev - 1));
+                      setPreviewIndex(Math.max(0, safePreviewIndex - 1));
                     }}
                     className="p-1 rounded-lg bg-black/40 hover:bg-white/10 text-slate-300 disabled:opacity-30 cursor-pointer"
                     title="Previous page"
@@ -503,10 +639,10 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                   </button>
                   <button
                     type="button"
-                    disabled={previewIndex >= totalCount - 1}
+                    disabled={safePreviewIndex >= totalCount - 1}
                     onClick={() => {
                       sounds.playClick();
-                      setPreviewIndex(prev => Math.min(totalCount - 1, prev + 1));
+                      setPreviewIndex(Math.min(totalCount - 1, safePreviewIndex + 1));
                     }}
                     className="p-1 rounded-lg bg-black/40 hover:bg-white/10 text-slate-300 disabled:opacity-30 cursor-pointer"
                     title="Next page"
@@ -540,7 +676,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                   {cheatSheetItems.map(({ q, ans, qMeta, qNum, prompt }, idx) => {
                     return (
                       <div
-                        key={q.id || idx}
+                        key={`${qNum}-${idx}`}
                         className="p-2.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition-colors"
                       >
                         {/* Top row badges */}
@@ -623,7 +759,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                     </span>
                   </div>
                   <span className="font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                    Page {previewIndex + 1} of {totalCount}
+                    Page {safePreviewIndex + 1} of {totalCount}
                   </span>
                 </div>
 
@@ -631,7 +767,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                 <div className="flex items-center justify-between gap-2 my-2">
                   <div className="flex items-center gap-1.5">
                     <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-black text-[0.625rem] border border-amber-300">
-                      Q#{currentPreviewQ?.blockNumber || currentPreviewQ?.id || previewIndex + 1}
+                      Q#{currentPreviewBlockNum}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 font-bold text-[0.5625rem] border border-indigo-200 uppercase">
                       {typeMeta.label}

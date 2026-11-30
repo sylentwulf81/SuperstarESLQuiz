@@ -83,52 +83,257 @@ function defaultSourceFor(theme: GameTheme): Question[] {
     : DEFAULT_QUESTIONS;
 }
 
+const PREPARED_SHUFFLES_PREFIX = 'mp_prepared_shuffles_v1_';
+const MAX_PREPARED_SHUFFLES = 10;
+
+export interface PreparedShufflePlan {
+  signature: string;
+  order: number[]; // permutation of 0..N-1: newPos -> oldIdx
+  optionOrders: Record<number, number[]>; // keyed by oldIdx for multiple_choice questions
+}
+
+/** Whether Auto-Shuffle is enabled for a theme (defaults to true). */
+export function isAutoShuffleEnabled(theme: GameTheme): boolean {
+  try {
+    const savedPref = localStorage.getItem(`mp_shuffle_blocks_${theme}`);
+    if (savedPref !== null) return savedPref === 'true';
+  } catch {}
+  return true;
+}
+
+function exactQuestionSignature(q: Question): string {
+  const title = legacySlashesToMarks(q.title || '');
+  if (q.type === 'multiple_choice') {
+    return JSON.stringify([
+      q.type,
+      title,
+      (q.options ?? []).map(opt => String(opt ?? '')),
+      typeof q.correctIndex === 'number' ? q.correctIndex : 0,
+      q.explanation ?? '',
+    ]);
+  }
+  if (q.type === 'true_false') {
+    return JSON.stringify([q.type, title, Boolean(q.isTrue), q.explanation ?? '']);
+  }
+  if (q.type === 'open_trivia') {
+    return JSON.stringify([q.type, title, q.answer ?? '', q.hint ?? '']);
+  }
+  if (q.type === 'unscramble') {
+    return JSON.stringify([q.type, title, q.targetWord ?? '', q.hint ?? '']);
+  }
+  return JSON.stringify([q.type, title, q.description ?? '']);
+}
+
+/** Order-sensitive 64-bit FNV-1a signature + length (~20 bytes). */
+export function deckExactSignature(questions: Question[]): string {
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  const mask = 0xffffffffffffffffn;
+  const feed = (str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      hash ^= BigInt(str.charCodeAt(i));
+      hash = (hash * prime) & mask;
+    }
+    hash ^= 0xffn;
+    hash = (hash * prime) & mask;
+  };
+  for (const q of questions) {
+    feed(exactQuestionSignature(q));
+  }
+  return `${questions.length}:${hash.toString(16).padStart(16, '0')}`;
+}
+
+function shuffleIndices(length: number): number[] {
+  const indices = Array.from({ length }, (_, i) => i);
+  for (let i = indices.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  return indices;
+}
+
+function isValidPermutation(arr: unknown, expectedLength: number): arr is number[] {
+  if (!Array.isArray(arr) || arr.length !== expectedLength) return false;
+  const seen = new Set<number>();
+  for (const val of arr) {
+    if (typeof val !== 'number' || !Number.isInteger(val) || val < 0 || val >= expectedLength) {
+      return false;
+    }
+    if (seen.has(val)) return false;
+    seen.add(val);
+  }
+  return true;
+}
+
+function isValidShufflePlan(questions: Question[], plan: unknown): plan is PreparedShufflePlan {
+  if (!plan || typeof plan !== 'object') return false;
+  const candidate = plan as Partial<PreparedShufflePlan>;
+  if (candidate.signature !== deckExactSignature(questions)) return false;
+  if (!isValidPermutation(candidate.order, questions.length)) return false;
+  if (!candidate.optionOrders || typeof candidate.optionOrders !== 'object') return false;
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    if (q.type === 'multiple_choice') {
+      const optCount = Array.isArray(q.options) ? q.options.length : 0;
+      if (optCount > 0 && !isValidPermutation(candidate.optionOrders[i], optCount)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** Generate a deterministic permutation plan for questions and MC options. */
+export function createShufflePlan(questions: Question[]): PreparedShufflePlan {
+  const order = shuffleIndices(questions.length);
+  const optionOrders: Record<number, number[]> = {};
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    if (q.type === 'multiple_choice' && Array.isArray(q.options) && q.options.length > 0) {
+      optionOrders[i] = shuffleIndices(q.options.length);
+    }
+  }
+  return {
+    signature: deckExactSignature(questions),
+    order,
+    optionOrders,
+  };
+}
+
+/** Apply a PreparedShufflePlan to a question array and re-index id/blockNumber to 1..N. */
+export function applyShufflePlanToQuestions(
+  questions: Question[],
+  plan: PreparedShufflePlan
+): GameQuestion[] {
+  const effectivePlan = isValidShufflePlan(questions, plan) ? plan : createShufflePlan(questions);
+  return effectivePlan.order.map((oldIdx, newIdx) => {
+    const rawQ = questions[oldIdx];
+    let question: GameQuestion;
+
+    if (rawQ.type === 'multiple_choice') {
+      const opts = Array.isArray(rawQ.options) ? rawQ.options : [];
+      const optOrder = effectivePlan.optionOrders[oldIdx];
+      const hasValidOptOrder = isValidPermutation(optOrder, opts.length);
+      const shuffledOptions = hasValidOptOrder ? optOrder.map(k => opts[k]) : [...opts];
+      const rawCorrectIdx = typeof rawQ.correctIndex === 'number' ? rawQ.correctIndex : 0;
+      const mappedCorrectIdx = hasValidOptOrder ? optOrder.indexOf(rawCorrectIdx) : rawCorrectIdx;
+      question = {
+        ...rawQ,
+        id: newIdx + 1,
+        blockNumber: newIdx + 1,
+        options: shuffledOptions,
+        correctIndex: mappedCorrectIdx >= 0 ? mappedCorrectIdx : 0,
+      };
+    } else {
+      question = {
+        ...rawQ,
+        id: newIdx + 1,
+        blockNumber: newIdx + 1,
+      };
+    }
+
+    if (question.type !== 'mystery_card') {
+      question.rewardCoins = Math.max(1, Number(question.rewardCoins) || 1);
+    }
+
+    return question;
+  });
+}
+
+function readStoredShufflePlans(theme: GameTheme): PreparedShufflePlan[] {
+  try {
+    const raw = localStorage.getItem(`${PREPARED_SHUFFLES_PREFIX}${theme}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePreparedShufflePlan(theme: GameTheme, plan: PreparedShufflePlan): void {
+  try {
+    const existing = readStoredShufflePlans(theme);
+    const next = [plan, ...existing.filter(p => p?.signature !== plan.signature)].slice(0, MAX_PREPARED_SHUFFLES);
+    localStorage.setItem(`${PREPARED_SHUFFLES_PREFIX}${theme}`, JSON.stringify(next));
+  } catch {}
+}
+
+export function loadPreparedShufflePlan(theme: GameTheme, questions: Question[]): PreparedShufflePlan | null {
+  try {
+    const sig = deckExactSignature(questions);
+    const existing = readStoredShufflePlans(theme);
+    const found = existing.find(p => p?.signature === sig);
+    if (found && isValidShufflePlan(questions, found)) {
+      return found;
+    }
+  } catch {}
+  return null;
+}
+
+export function clearPreparedShufflePlan(theme: GameTheme, questions?: Question[]): void {
+  try {
+    const key = `${PREPARED_SHUFFLES_PREFIX}${theme}`;
+    if (!questions) {
+      localStorage.removeItem(key);
+      return;
+    }
+    const sig = deckExactSignature(questions);
+    const remaining = readStoredShufflePlans(theme).filter(p => p?.signature !== sig);
+    if (remaining.length === 0) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(remaining));
+    }
+  } catch {}
+}
+
+/** Reads the saved working deck for a theme from localStorage, falling back to built-in curriculum. */
+export function getSavedWorkingDeck(theme: GameTheme): Question[] {
+  try {
+    const cached =
+      localStorage.getItem(`mp_custom_blocks_v5_${theme}`) ||
+      localStorage.getItem(`mp_custom_blocks_v4_${theme}`) ||
+      localStorage.getItem(`mp_custom_blocks_v3_${theme}`);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((q: Question) => ({ ...q }));
+      }
+    }
+  } catch (e) {
+    console.warn('Could not read cached questions from localStorage', e);
+  }
+  return defaultSourceFor(theme).map(q => ({ ...q }));
+}
+
 /**
  * Builds board blocks for a theme.
  * A deck (passed in, the saved working deck, or else the built-in curriculum) plays in
  * full; it is only resized when targetCount is given, and grows with blank questions.
  * If shouldShuffle is true (game start), question locations and multiple choice answers
- * are shuffled when the Studio's order setting is Auto-Shuffle.
+ * are shuffled when the Studio's order setting is Auto-Shuffle (reusing any matching
+ * prepared shuffle plan from PDF export). Passing 'force' always shuffles freshly.
  */
 export function createGameBlocks(
   theme: GameTheme,
   customQuestions?: Question[],
-  shouldShuffle: boolean = false,
+  shouldShuffle: boolean | 'force' = false,
   targetCount?: number
 ): BlockState[] {
   let rawDeck: Question[] = [];
-  const defaultSource = defaultSourceFor(theme);
 
-  // Read saved shuffle preference if shouldShuffle is requested
-  const isShuffleEnabled = shouldShuffle ? (() => {
-    try {
-      const savedPref = localStorage.getItem(`mp_shuffle_blocks_${theme}`);
-      if (savedPref !== null) return savedPref === 'true';
-    } catch {}
-    return true; // Default to true for backward compatibility
-  })() : false;
+  const forceShuffle = shouldShuffle === 'force';
+  const isShuffleEnabled = forceShuffle
+    ? true
+    : shouldShuffle
+    ? isAutoShuffleEnabled(theme)
+    : false;
 
   if (customQuestions && Array.isArray(customQuestions) && customQuestions.length > 0) {
     rawDeck = customQuestions.map(q => ({ ...q }));
   } else {
-    try {
-      const cached =
-        localStorage.getItem(`mp_custom_blocks_v5_${theme}`) ||
-        localStorage.getItem(`mp_custom_blocks_v4_${theme}`) ||
-        localStorage.getItem(`mp_custom_blocks_v3_${theme}`);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          rawDeck = parsed.map((q: Question) => ({ ...q }));
-        }
-      }
-    } catch (e) {
-      console.warn('Could not read cached questions from localStorage', e);
-    }
-  }
-
-  if (rawDeck.length === 0) {
-    rawDeck = defaultSource.map(q => ({ ...q }));
+    rawDeck = getSavedWorkingDeck(theme);
   }
 
   const effectiveCount = targetCount ?? rawDeck.length;
@@ -143,47 +348,28 @@ export function createGameBlocks(
     ];
   }
 
+  let finalQuestions: GameQuestion[];
   if (isShuffleEnabled) {
-    for (let i = rawDeck.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [rawDeck[i], rawDeck[j]] = [rawDeck[j], rawDeck[i]];
-    }
+    const plan = (!forceShuffle && loadPreparedShufflePlan(theme, rawDeck)) || createShufflePlan(rawDeck);
+    finalQuestions = applyShufflePlanToQuestions(rawDeck, plan);
+  } else {
+    finalQuestions = rawDeck.map((rawQ, i) => {
+      const question: GameQuestion = {
+        ...rawQ,
+        id: i + 1,
+        blockNumber: i + 1,
+      };
+      if (question.type !== 'mystery_card') {
+        question.rewardCoins = Math.max(1, Number(question.rewardCoins) || 1);
+      }
+      return question;
+    });
   }
 
-  return rawDeck.map((rawQ, i) => {
-    let question: GameQuestion;
-
-    if (rawQ.type === 'multiple_choice' && shouldShuffle) {
-      const correctText = rawQ.options[rawQ.correctIndex];
-      const shuffledOptions = [...rawQ.options];
-      for (let s = shuffledOptions.length - 1; s > 0; s--) {
-        const r = Math.floor(Math.random() * (s + 1));
-        [shuffledOptions[s], shuffledOptions[r]] = [shuffledOptions[r], shuffledOptions[s]];
-      }
-      question = {
-        ...rawQ,
-        id: i + 1,
-        blockNumber: i + 1,
-        options: shuffledOptions,
-        correctIndex: shuffledOptions.indexOf(correctText),
-      };
-    } else {
-      question = {
-        ...rawQ,
-        id: i + 1,
-        blockNumber: i + 1,
-      };
-    }
-
-    if (question.type !== 'mystery_card') {
-      question.rewardCoins = Math.max(1, Number(question.rewardCoins) || 1);
-    }
-
-    return {
-      id: i + 1,
-      isOpened: false,
-      isIncorrectCleared: false,
-      question,
-    };
-  });
+  return finalQuestions.map((question, i) => ({
+    id: i + 1,
+    isOpened: false,
+    isIncorrectCleared: false,
+    question,
+  }));
 }

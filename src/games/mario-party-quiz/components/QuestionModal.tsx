@@ -20,22 +20,17 @@ interface QuestionModalProps {
   onAdjustCoins?: (teamId: string, delta: number) => void;
 }
 
-interface ShuffledOption {
+interface QuestionOption {
   text: string;
   isCorrect: boolean;
 }
 
-const getShuffledOptions = (q: GameQuestion): ShuffledOption[] => {
+const getQuestionOptions = (q: GameQuestion): QuestionOption[] => {
   if (q.type !== 'multiple_choice') return [];
-  const opts: ShuffledOption[] = q.options.map((text, idx) => ({
+  return q.options.map((text, idx) => ({
     text,
     isCorrect: idx === q.correctIndex,
   }));
-  for (let i = opts.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [opts[i], opts[j]] = [opts[j], opts[i]];
-  }
-  return opts;
 };
 
 /**
@@ -52,7 +47,7 @@ export const QuestionModal = React.memo(function QuestionModal({
   onUpdateQuestionImage,
   onAdjustCoins,
 }: QuestionModalProps) {
-  const [shuffledOptions, setShuffledOptions] = useState<ShuffledOption[]>(() => getShuffledOptions(question));
+  const [choiceOptions, setChoiceOptions] = useState<QuestionOption[]>(() => getQuestionOptions(question));
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [selectedTrueFalse, setSelectedTrueFalse] = useState<boolean | null>(null);
   const [eliminatedOptions, setEliminatedOptions] = useState<number[]>([]);
@@ -75,7 +70,7 @@ export const QuestionModal = React.memo(function QuestionModal({
     setImageLoadFailed(false);
     setShowScrambledClue(false);
     if (question.type === 'multiple_choice') {
-      setShuffledOptions(getShuffledOptions(question));
+      setChoiceOptions(getQuestionOptions(question));
       setSelectedOption(null);
       setSelectedTrueFalse(null);
       setEliminatedOptions([]);
@@ -143,7 +138,7 @@ export const QuestionModal = React.memo(function QuestionModal({
     if (status === 'correct' || eliminatedOptions.includes(idx) || isAnswerRevealed || question.type !== 'multiple_choice') return;
     setSelectedOption(idx);
 
-    const isCorrect = shuffledOptions[idx]?.isCorrect;
+    const isCorrect = choiceOptions[idx]?.isCorrect;
     if (isCorrect) {
       setIsAnswerRevealed(true);
       setStatus('correct');
@@ -215,7 +210,7 @@ export const QuestionModal = React.memo(function QuestionModal({
 
   const renderChoiceButtons = () => (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 lg:gap-4 flex-1 min-h-0 auto-rows-fr">
-      {shuffledOptions.map((opt, idx) => {
+      {choiceOptions.map((opt, idx) => {
         const isSelected = selectedOption === idx;
         const isCorrectOption = opt.isCorrect;
         const isEliminated = eliminatedOptions.includes(idx);

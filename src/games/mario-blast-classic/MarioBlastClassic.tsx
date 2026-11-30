@@ -11,6 +11,8 @@ import { SuperstarModal } from '@/games/mario-party-quiz/components/SuperstarMod
 import { SetupScreen } from '@/games/mario-party-quiz/components/SetupScreen';
 import { ThemedBackdrop } from '@/games/mario-party-quiz/components/ThemedBackdrop';
 import { CustomizerModal } from '@/games/mario-party-quiz/components/CustomizerModal';
+import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
+import { THEME_UI } from '@/shared/themeMeta';
 import { ClassicRoundModal } from './components/ClassicRoundModal';
 import { ClassicRulebookModal } from './components/ClassicRulebookModal';
 import { MysteryBlocksMiniGame } from './components/MysteryBlocksMiniGame';
@@ -39,7 +41,16 @@ import {
   ClassicEvent,
 } from './engine';
 import type { MysteryBlockOutcome, SuperMushroomOffer } from './engine';
-import { createGameBlocks, getDeckLength, makeBlankQuestion, TOTAL_BLOCKS } from '@/games/mario-party-quiz/createBlocks';
+import {
+  clearPreparedShufflePlan,
+  createGameBlocks,
+  getDeckLength,
+  getSavedWorkingDeck,
+  isAutoShuffleEnabled,
+  loadPreparedShufflePlan,
+  makeBlankQuestion,
+  TOTAL_BLOCKS,
+} from '@/games/mario-party-quiz/createBlocks';
 
 export const MARIO_BLAST_CLASSIC_MODULE = 'mario-blast-classic' as const;
 
@@ -65,6 +76,10 @@ export function MarioBlastClassic({
   const [showCatchUpNote, setShowCatchUpNote] = useState(loadShowCatchUpNote);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(initialOpenStudio);
+  const [isBoardExportPdfOpen, setIsBoardExportPdfOpen] = useState(false);
+  const [shuffleStateVersion, setShuffleStateVersion] = useState(0);
+  const bumpShuffleState = useCallback(() => setShuffleStateVersion(v => v + 1), []);
+  const handleOpenBoardPdf = useCallback(() => setIsBoardExportPdfOpen(true), []);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [lessonGoal, setLessonGoal] = useState(loadClassicLessonGoal);
   // Game screens scale as a 16:9 stage; the Studio keeps normal desktop sizing
@@ -149,6 +164,18 @@ export function MarioBlastClassic({
   const boardCleared = classicBoardCleared(state);
   // Re-read whenever the working deck changes (blocks are persisted alongside)
   const deckLength = useMemo(() => getDeckLength(theme), [theme, blocks]);
+  const autoShuffleOn = useMemo(
+    () => isAutoShuffleEnabled(theme),
+    [theme, isCustomizerOpen, shuffleStateVersion]
+  );
+  const hasPreparedShuffle = useMemo(() => {
+    if (!autoShuffleOn) return false;
+    return loadPreparedShufflePlan(theme, getSavedWorkingDeck(theme)) !== null;
+  }, [theme, blocks, isCustomizerOpen, shuffleStateVersion, autoShuffleOn]);
+  const handleClearPreparedShuffle = useCallback(() => {
+    clearPreparedShufflePlan(theme, getSavedWorkingDeck(theme));
+    bumpShuffleState();
+  }, [theme, bumpShuffleState]);
   // Bolt Performance Optimization: Memoize answering team, remaining cards, and selected block
   // lookups to eliminate linear array scans (.find and .filter) on every render tick or UI state update.
   const answeringTeam = useMemo(() => {
@@ -354,14 +381,16 @@ export function MarioBlastClassic({
   const handleDeclareWinner = useCallback(() => dispatch({ type: 'DECLARE_SUPERSTAR' }), [dispatch]);
   const handleResetGame = useCallback(() => dispatch({ type: 'RESTART_SETUP' }), [dispatch]);
   const handleShuffleBoard = useCallback(() => {
-    const shuffled = createGameBlocks(theme, undefined, true);
+    clearPreparedShufflePlan(theme);
+    bumpShuffleState();
+    const shuffled = createGameBlocks(theme, blocks.map(b => b.question), 'force');
     dispatch({
       type: 'SET_BLOCKS',
       blocks: shuffled,
       playShuffle: true,
       toast: `🎲 All ${shuffled.length} prompts reshuffled!`,
     });
-  }, [dispatch]);
+  }, [dispatch, blocks, bumpShuffleState]);
   const handleNextTurn = useCallback(() => dispatch({ type: 'PASS_TURN' }), [dispatch]);
   const handleSelectTeamTurn = useCallback((idx: number) => {
     dispatch({ type: 'SELECT_TEAM_TURN', teamIndex: idx });
@@ -425,6 +454,9 @@ export function MarioBlastClassic({
             onOpenStudio={() => setIsCustomizerOpen(true)}
             onBackToLauncher={onExitToLauncher}
             deckLength={deckLength}
+            isShuffleEnabled={autoShuffleOn}
+            hasPreparedShuffle={hasPreparedShuffle}
+            onClearPreparedShuffle={handleClearPreparedShuffle}
           />
         )}
 
@@ -444,6 +476,7 @@ export function MarioBlastClassic({
               onResetGame={handleResetGame}
               onExitToLauncher={onExitToLauncher}
               onShuffleBoard={handleShuffleBoard}
+              onExportPdf={handleOpenBoardPdf}
               onNextTurn={handleNextTurn}
               openedCount={openedBlocksCount}
               totalBlocks={blocks.length || TOTAL_BLOCKS}
@@ -604,6 +637,20 @@ export function MarioBlastClassic({
             activeBankId={activeBankId}
             activeBankName={activeBankName}
             onActiveBankChange={handleActiveBankChange}
+            isLiveGame={view === 'board'}
+            onPreparedShuffleChange={bumpShuffleState}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isBoardExportPdfOpen && (
+          <ExportPdfModal
+            questions={blocks.map(b => b.question)}
+            deckName={activeBankName || THEME_UI[theme].gameTitle}
+            lessonGoal={lessonGoal}
+            isBoardOrder
+            onClose={() => setIsBoardExportPdfOpen(false)}
           />
         )}
       </AnimatePresence>

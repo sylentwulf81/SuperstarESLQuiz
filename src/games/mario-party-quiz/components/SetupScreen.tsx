@@ -22,6 +22,9 @@ interface SetupScreenProps {
   onBackToLauncher?: () => void;
   /** Questions in the loaded deck; the board never has more blocks than this. */
   deckLength?: number;
+  isShuffleEnabled?: boolean;
+  hasPreparedShuffle?: boolean;
+  onClearPreparedShuffle?: () => void;
 }
 
 const AVAILABLE_COUNTS = [2, 3, 4, 5, 6, 7, 8] as const;
@@ -47,6 +50,9 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
   onOpenStudio,
   onBackToLauncher,
   deckLength,
+  isShuffleEnabled,
+  hasPreparedShuffle = false,
+  onClearPreparedShuffle,
 }) {
   const [teamCount, setTeamCount] = useState<number>(4);
   const [shuffledChars, setShuffledChars] = useState<CharacterInfo[]>(() => shuffleArray(CHARACTER_LIST));
@@ -57,13 +63,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
   const [celebrationChar, setCelebrationChar] = useState<{ char: CharacterInfo; slotNumber: number; teamNum: number } | null>(null);
 
   // Question order is chosen in the Question Studio; shown here for reference
-  const [isShuffleEnabled] = useState<boolean>(() => {
+  const [fallbackShuffleEnabled] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(`mp_shuffle_blocks_${theme}`);
       if (saved !== null) return saved === 'true';
     } catch {}
     return true;
   });
+  const effectiveShuffleEnabled = isShuffleEnabled ?? fallbackShuffleEnabled;
   const questionCount = deckLength ?? 60;
 
   const [calculatorOpen, setCalculatorOpen] = useState(false);
@@ -478,13 +485,28 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                   : 'CHOOSE TEAMS TO START'}
               </button>
 
-              <div className="flex items-center gap-1 text-[0.5938rem] sm:text-[0.6875rem] text-amber-300/80 font-medium text-center">
+              <div className="flex items-center justify-center flex-wrap gap-1.5 text-[0.5938rem] sm:text-[0.6875rem] text-amber-300/80 font-medium text-center">
                 <Shuffle className="w-3 h-3 text-amber-400 shrink-0" />
                 <span>
-                  {theme === 'classic'
-                    ? `${questionCount} questions configured (${isShuffleEnabled ? 'shuffled' : 'in order'}). Any team can answer!`
-                    : `All ${questionCount} question & mystery card locations ready (${isShuffleEnabled ? 'randomized' : 'in order'})!`}
+                  {effectiveShuffleEnabled && hasPreparedShuffle
+                    ? `${questionCount} questions ready (shuffled to match exported PDF)`
+                    : theme === 'classic'
+                    ? `${questionCount} questions configured (${effectiveShuffleEnabled ? 'shuffled' : 'in order'}). Any team can answer!`
+                    : `All ${questionCount} question & mystery card locations ready (${effectiveShuffleEnabled ? 'randomized' : 'in order'})!`}
                 </span>
+                {effectiveShuffleEnabled && hasPreparedShuffle && onClearPreparedShuffle && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playShuffle();
+                      onClearPreparedShuffle();
+                    }}
+                    className="ml-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-amber-200 border border-amber-400/40 font-semibold cursor-pointer transition-colors"
+                    title="Clear the locked PDF shuffle order so the next game rolls a new shuffle"
+                  >
+                    Reshuffle
+                  </button>
+                )}
               </div>
             </div>
           </div>

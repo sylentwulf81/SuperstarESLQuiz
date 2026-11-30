@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Question, QuestionType } from '@/shared/types';
+import { GameTheme, Question, QuestionType } from '@/shared/types';
 import { useAuth } from '@/shared/context/AuthContext';
 import { STARTER_QUESTION_BANKS, QuestionBank } from '@/games/mario-blast-classic/data/questionBanks';
 import { countTrailingDefaultFiller, makeBlankQuestion } from '@/games/mario-party-quiz/createBlocks';
@@ -36,6 +36,16 @@ import {
 interface MyDecksPanelProps {
   /** The deck the game is currently using. */
   activeBankId?: string;
+  /** Theme for persisting pre-game prepared shuffles. */
+  theme?: GameTheme;
+  /** Whether a game board is currently active (not on Setup screen). */
+  isLiveGame?: boolean;
+  /** Current board question order when a game is live. */
+  liveBoardQuestions?: Question[];
+  /** Whether Auto-Shuffle is enabled for this theme. */
+  isShuffleEnabled?: boolean;
+  /** Notifies parent when a prepared shuffle is saved or updated. */
+  onPreparedShuffleChange?: () => void;
   /** Classic-only "Have you ever…?" starters. */
   showStarterExamples?: boolean;
   /** Make this deck the game's deck. */
@@ -59,6 +69,11 @@ const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
 
 export const MyDecksPanel = React.memo(function MyDecksPanel({
   activeBankId,
+  theme,
+  isLiveGame = false,
+  liveBoardQuestions,
+  isShuffleEnabled = false,
+  onPreparedShuffleChange,
   showStarterExamples = true,
   onLoad,
   onEdit,
@@ -73,7 +88,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'deck' | 'folder' | null>(null);
-  const [exportPdfDeck, setExportPdfDeck] = useState<{ questions: Question[]; name: string; goal: string } | null>(null);
+  const [exportPdfDeck, setExportPdfDeck] = useState<{ questions: Question[]; name: string; goal: string; isBoardOrder: boolean } | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
 
   const cloudSave = isLoggedIn ? saveQuestionBank : undefined;
@@ -297,7 +312,15 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
       onDuplicate={!isMine ? () => void handleDuplicate(deck) : undefined}
       onExportPdf={() => {
         sounds.playClick();
-        setExportPdfDeck({ questions: deck.questions, name: deck.name, goal: deck.lessonGoal });
+        const useLiveBoard = Boolean(
+          isLiveGame && deck.id === activeBankId && liveBoardQuestions && liveBoardQuestions.length > 0
+        );
+        setExportPdfDeck({
+          questions: useLiveBoard ? liveBoardQuestions! : deck.questions,
+          name: deck.name,
+          goal: deck.lessonGoal,
+          isBoardOrder: useLiveBoard,
+        });
       }}
       onArm={setArmed}
       onDelete={isMine ? () => void handleDelete(deck.id) : undefined}
@@ -471,6 +494,10 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
             questions={exportPdfDeck.questions}
             deckName={exportPdfDeck.name}
             lessonGoal={exportPdfDeck.goal}
+            theme={theme}
+            isBoardOrder={exportPdfDeck.isBoardOrder}
+            autoShuffleEnabled={!exportPdfDeck.isBoardOrder && Boolean(isShuffleEnabled)}
+            onPreparedShuffleChange={onPreparedShuffleChange}
             onClose={() => setExportPdfDeck(null)}
           />
         )}

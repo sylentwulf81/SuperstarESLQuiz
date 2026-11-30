@@ -109,6 +109,38 @@ export function getQuestionTypeDisplay(type: string): { label: string; bg: [numb
   }
 }
 
+export interface NumberedExportQuestion {
+  question: Question;
+  blockNumber: number;
+}
+
+/**
+ * Assigns each question its true 1-based board slot number (`index + 1`) before
+ * optionally filtering to populated prompts, ensuring PDF numbers always match
+ * the board positions in ascending order.
+ */
+export function prepareQuestionsForExport(
+  questions: Question[],
+  filterMode: 'all' | 'populated_only' = 'all'
+): NumberedExportQuestion[] {
+  const numbered = questions.map((question, index) => ({
+    question,
+    blockNumber: index + 1,
+  }));
+
+  if (filterMode === 'populated_only') {
+    const populated = numbered.filter(
+      ({ question }) =>
+        Boolean(question.title && question.title.trim().length > 0 && question.title !== 'Blank Question')
+    );
+    if (populated.length > 0) {
+      return populated;
+    }
+  }
+
+  return numbered;
+}
+
 /**
  * Builds a compact Teacher Answer Key / Cheat Sheet designed for fast second-screen
  * reference on phones and tablets during live classroom games (e.g. Classic or Party mode).
@@ -132,11 +164,7 @@ export function generateCheatSheetPdf(options: DeckPdfOptions): { doc: jsPDF; fi
     filterMode = 'all',
   } = options;
 
-  const targetQuestions = filterMode === 'populated_only'
-    ? questions.filter(q => q.title && q.title.trim().length > 0 && q.title !== 'Blank Question')
-    : questions;
-
-  const itemsToExport = targetQuestions.length > 0 ? targetQuestions : questions;
+  const itemsToExport = prepareQuestionsForExport(questions, filterMode);
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -192,8 +220,7 @@ export function generateCheatSheetPdf(options: DeckPdfOptions): { doc: jsPDF; fi
   let currentY = topMargin + headerHeight + 3.5;
   drawHeader();
 
-  itemsToExport.forEach((q, index) => {
-    const questionNumber = q.blockNumber || q.id || index + 1;
+  itemsToExport.forEach(({ question: q, blockNumber: questionNumber }) => {
     const typeMeta = getQuestionTypeDisplay(q.type);
     const answerInfo = getQuestionAnswer(q);
     const promptRaw = q.title || '(Blank Question)';
@@ -381,11 +408,7 @@ export function generateCardPagesPdf(options: DeckPdfOptions): { doc: jsPDF; fil
   } = options;
 
 
-  const targetQuestions = filterMode === 'populated_only'
-    ? questions.filter(q => q.title && q.title.trim().length > 0 && q.title !== 'Blank Question')
-    : questions;
-
-  const itemsToExport = targetQuestions.length > 0 ? targetQuestions : questions;
+  const itemsToExport = prepareQuestionsForExport(questions, filterMode);
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -398,12 +421,11 @@ export function generateCardPagesPdf(options: DeckPdfOptions): { doc: jsPDF; fil
   const marginX = 16;
   const contentWidth = pageWidth - marginX * 2;
 
-  itemsToExport.forEach((q, index) => {
+  itemsToExport.forEach(({ question: q, blockNumber: questionNumber }, index) => {
     if (index > 0) {
       doc.addPage(pageFormat, 'portrait');
     }
 
-    const questionNumber = q.blockNumber || q.id || index + 1;
     const totalCount = itemsToExport.length;
     const typeMeta = getQuestionTypeDisplay(q.type);
     const answerInfo = getQuestionAnswer(q);

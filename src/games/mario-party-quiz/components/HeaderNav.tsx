@@ -18,7 +18,8 @@ import {
   GraduationCap,
   Library,
   Eye,
-  EyeOff
+  EyeOff,
+  FileDown
 } from 'lucide-react';
 import { Team, GameTheme } from '@/shared/types';
 import { THEME_UI } from '@/shared/themeMeta';
@@ -43,6 +44,7 @@ interface HeaderNavProps {
   onResetGame: () => void;
   onExitToLauncher?: () => void;
   onShuffleBoard?: () => void;
+  onExportPdf?: () => void;
   onNextTurn: () => void;
   openedCount: number;
   totalBlocks: number;
@@ -65,6 +67,7 @@ export const HeaderNav = React.memo(function HeaderNav({
   onResetGame,
   onExitToLauncher,
   onShuffleBoard,
+  onExportPdf,
   onNextTurn,
   openedCount,
   totalBlocks,
@@ -186,6 +189,21 @@ export const HeaderNav = React.memo(function HeaderNav({
                 title="Shuffle All Board Questions & Mystery Cards"
               >
                 <Shuffle className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {onExportPdf && (
+              <button
+                id="header-export-pdf-btn"
+                onClick={() => {
+                  sounds.playClick();
+                  onExportPdf();
+                }}
+                className="p-1.5 hover:bg-slate-700 text-slate-300 hover:text-emerald-300 rounded-lg transition-all cursor-pointer"
+                title="Teacher Answer Key (PDF) — matches current board order"
+                aria-label="Teacher Answer Key (PDF)"
+              >
+                <FileDown className="w-3.5 h-3.5" />
               </button>
             )}
 
@@ -457,6 +475,30 @@ export const HeaderNav = React.memo(function HeaderNav({
                           </div>
                         </div>
                       </button>
+
+                      {/* Teacher Answer Key PDF */}
+                      {onExportPdf && (
+                        <button
+                          onClick={() => {
+                            sounds.playClick();
+                            setIsMobileMenuOpen(false);
+                            onExportPdf();
+                          }}
+                          className="w-full p-2.5 rounded-2xl bg-slate-800 hover:bg-slate-750 active:scale-97 text-left border border-white/15 shadow-sm flex items-center justify-between cursor-pointer transition-all"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <FileDown className="w-4 h-4 text-emerald-300" />
+                            <div>
+                              <div className="font-semibold text-xs sm:text-sm text-white">
+                                Teacher Answer Key (PDF)
+                              </div>
+                              <div className="text-[0.625rem] text-slate-400">
+                                Export PDF matching current board block numbers
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                      )}
 
                       {/* Shuffle Board */}
                       {onShuffleBoard && (

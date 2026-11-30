@@ -56,7 +56,7 @@ import { Deck, persistDeck } from '@/shared/decks/deckLibrary';
 import { QuestionBank } from '@/games/mario-blast-classic/data/questionBanks';
 import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
 import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
-import { makeBlankQuestion } from '../createBlocks';
+import { clearPreparedShufflePlan, makeBlankQuestion } from '../createBlocks';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/components/ui/toggle-group';
 import { DEFAULT_QUESTIONS } from '../data/questions';
 import { SUMMER_QUESTIONS } from '../data/summerQuestions';
@@ -86,6 +86,8 @@ interface CustomizerModalProps {
   activeBankId?: string;
   activeBankName?: string;
   onActiveBankChange?: (bankId?: string, bankName?: string) => void;
+  isLiveGame?: boolean;
+  onPreparedShuffleChange?: () => void;
 }
 
 type BlockFilter = 'all' | 'filled' | 'empty';
@@ -119,6 +121,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   activeBankId,
   activeBankName,
   onActiveBankChange,
+  isLiveGame = false,
+  onPreparedShuffleChange,
 }) {
   useBodyScrollLock();
   const { user, isLoggedIn, syncStatus, lastSyncedAt, loginWithGoogle, saveQuestionBank } = useAuth();
@@ -184,7 +188,11 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     try {
       localStorage.setItem(`mp_shuffle_blocks_${theme}`, String(shuffle));
     } catch {}
-  }, [theme]);
+    if (!shuffle) {
+      clearPreparedShufflePlan(theme);
+    }
+    onPreparedShuffleChange?.();
+  }, [theme, onPreparedShuffleChange]);
 
   const currentBlock = useMemo(() => {
     return blocks.find(b => b.id === selectedBlockId) || blocks[0];
@@ -671,7 +679,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     const defaultQ = defaultDeck[currentBlock.id - 1] || defaultDeck[0];
     if (!defaultQ) return;
 
-    updateDraftQuestion(() => ({ ...defaultQ }));
+    updateDraftQuestion(() => ({ ...defaultQ, id: currentBlock.id, blockNumber: currentBlock.id }));
     flushSave();
 
     toast.info(`Block #${currentBlock.id} reset to default`, {
@@ -1082,7 +1090,23 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                 <span className="hidden md:inline">More</span>
               </button>
               {isMoreMenuOpen && (
-                <div role="menu" className="absolute right-0 top-full mt-2 w-56 rounded-xl bg-slate-800 border border-white/15 shadow-2xl py-1.5 z-[60] text-sm">
+                <div role="menu" className="absolute right-0 top-full mt-2 w-64 rounded-xl bg-slate-800 border border-white/15 shadow-2xl py-1.5 z-[60] text-sm">
+                  {view === 'decks' && isLiveGame && (
+                    <button
+                      id="studio-board-export-pdf-btn"
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        sounds.playClick();
+                        setIsMoreMenuOpen(false);
+                        setIsExportPdfOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-slate-200 hover:bg-white/10 cursor-pointer"
+                    >
+                      <FileDown className="w-4 h-4 text-emerald-400 shrink-0" />
+                      Download Board Answer Key (PDF)
+                    </button>
+                  )}
                   {view === 'editor' && (
                     <>
                       <button
@@ -1275,6 +1299,11 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
         {view === 'decks' ? (
           <MyDecksPanel
             activeBankId={currentActiveBankId}
+            theme={theme}
+            isLiveGame={isLiveGame}
+            liveBoardQuestions={isLiveGame ? blocks.map(b => b.question) : undefined}
+            isShuffleEnabled={isShuffleEnabled}
+            onPreparedShuffleChange={onPreparedShuffleChange}
             showStarterExamples={theme === 'classic'}
             onLoad={handleLoadDeck}
             onEdit={handleEditDeck}
@@ -1818,13 +1847,21 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       <AnimatePresence>
         {isExportPdfOpen && (
           <ExportPdfModal
-            questions={blocks.map(b =>
-              b.id === currentBlock.id
-                ? { ...editingQuestion, title: legacySlashesToMarks(editingQuestion.title) }
-                : b.question
-            )}
-            deckName={currentActiveBankName || (THEME_UI[theme]?.gameTitle ?? 'ESL Quiz Deck')}
-            lessonGoal={lessonGoal}
+            questions={
+              view === 'decks'
+                ? blocks.map(b => b.question)
+                : blocks.map(b =>
+                    b.id === currentBlock.id
+                      ? { ...editingQuestion, title: legacySlashesToMarks(editingQuestion.title) }
+                      : b.question
+                  )
+            }
+            deckName={editingDeck?.name || currentActiveBankName || (THEME_UI[theme]?.gameTitle ?? 'ESL Quiz Deck')}
+            lessonGoal={editingDeck?.lessonGoal ?? lessonGoal}
+            theme={theme}
+            isBoardOrder={isLiveGame}
+            autoShuffleEnabled={view === 'editor' ? isShuffleEnabled : false}
+            onPreparedShuffleChange={onPreparedShuffleChange}
             onClose={() => setIsExportPdfOpen(false)}
           />
         )}
