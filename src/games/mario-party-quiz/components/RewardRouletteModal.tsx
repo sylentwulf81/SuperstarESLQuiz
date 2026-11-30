@@ -236,6 +236,13 @@ function kingBooShuffleColumns(opponentCount: number): number {
   return 4;
 }
 
+function booTargetColumns(opponentCount: number): number {
+  if (opponentCount <= 3) return Math.max(1, opponentCount);
+  if (opponentCount === 4) return 2;
+  if (opponentCount <= 6) return 3;
+  return 4;
+}
+
 const TeamCoinChip: React.FC<{
   team: Team;
   highlight?: boolean;
@@ -801,6 +808,9 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
   const isClassicKingBooShuffle =
     gameTheme === 'classic' &&
     Boolean(selectedCard && (selectedCard.type === 'king_boo' || selectedCard.type === 'boo_steal_10'));
+  const isBooStealCard = Boolean(
+    selectedCard && (selectedCard.type === 'ghost_steal_5' || selectedCard.type === 'boo_steal_5')
+  );
 
   return (
     <GameModalShell barColor={charInfo.accentColor} instant={startInReveal} zIndexClass={zIndexClass ?? (startInReveal ? 'z-[60]' : 'z-50')}>
@@ -937,6 +947,8 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                   className={`flex-1 min-h-0 grid grid-cols-1 gap-2 lg:gap-4 ${
                     isClassicKingBooShuffle
                       ? 'lg:grid-cols-[minmax(10rem,32%)_minmax(0,1fr)]'
+                      : isBooStealCard
+                      ? 'lg:grid-cols-[minmax(12rem,34%)_minmax(0,1fr)]'
                       : 'lg:grid-cols-[minmax(18rem,48%)_minmax(0,1fr)]'
                   }`}
                 >
@@ -945,7 +957,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ duration: startInReveal ? 0 : 0.18 }}
                     className={`relative ${
-                      isClassicKingBooShuffle
+                      isClassicKingBooShuffle || isBooStealCard
                         ? 'min-h-[10rem] sm:min-h-[12rem]'
                         : 'min-h-[16rem] sm:min-h-[20rem]'
                     } lg:min-h-0 h-full overflow-hidden rounded-3xl border-4 ${getCardTheme(selectedCard.type).glow}`}
@@ -987,14 +999,19 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                     </div>
                   </motion.div>
 
-                  <div className="@container/reveal min-h-0 h-full rounded-3xl border-2 border-white/15 bg-slate-950/50 p-2.5 sm:p-3 flex flex-col gap-2 overflow-x-hidden overflow-y-auto">
+                  <div
+                    className={`@container/reveal min-h-0 h-full rounded-3xl border-2 border-white/15 bg-slate-950/50 p-2.5 sm:p-3 flex flex-col gap-2 overflow-x-hidden ${
+                      isBooStealCard || isClassicKingBooShuffle ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'
+                    }`}
+                  >
                     {gameTheme === 'classic' &&
                       isClassicInteractive &&
                       selectedCard.type !== 'king_boo' &&
-                      selectedCard.type !== 'boo_steal_10' && (
+                      selectedCard.type !== 'boo_steal_10' &&
+                      !isBooStealCard && (
                       <TeamCoinBank teams={teams} currentTeamId={currentTeam.id} />
                     )}
-                    {gameTheme !== 'classic' && (
+                    {gameTheme !== 'classic' && !isBooStealCard && (
                       <p className="font-mario text-xl sm:text-2xl text-amber-200 leading-tight">
                         {selectedCard.subtitle}
                       </p>
@@ -1004,68 +1021,133 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
 
                     {/* 1. BOO: Select Team First, Then Roll Die */}
                     {(selectedCard.type === 'ghost_steal_5' || selectedCard.type === 'boo_steal_5') && (
-                      <div className="flex-1 min-h-0 flex flex-col gap-2">
-                        <p className="font-mario text-lg sm:text-xl text-purple-100 text-center text-shadow-mario shrink-0">
-                          Steal coins from another team!
-                        </p>
-                        <div className="flex items-center justify-center gap-2 text-purple-200 shrink-0">
-                          <Ghost className="w-6 h-6 text-purple-300" />
-                          <h4 className="font-mario text-lg sm:text-xl text-white leading-tight">Which team will you steal from?</h4>
+                      <div className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden">
+                        <div className="shrink-0 h-8 sm:h-9 flex items-center justify-center gap-2 min-w-0">
+                          <Ghost className="w-6 h-6 sm:w-7 sm:h-7 text-purple-300 shrink-0" />
+                          <h4 className="font-mario text-xl sm:text-2xl text-white text-shadow-mario leading-none truncate">
+                            {targetOpponent
+                              ? `STEAL FROM ${targetOpponent.name.toUpperCase()}!`
+                              : 'PICK A TEAM TO STEAL FROM'}
+                          </h4>
                         </div>
-                        <div className="shrink-0">
-                          <div className="flex flex-wrap justify-center gap-1.5 sm:gap-2">
+
+                        <div className="flex-1 min-h-0 w-full p-1">
+                          <div
+                            className="grid gap-2.5 sm:gap-3 w-full h-full min-h-0"
+                            style={{
+                              gridTemplateColumns: `repeat(${booTargetColumns(eligibleOpponents.length)}, minmax(0, 1fr))`,
+                              gridAutoRows: '1fr',
+                            }}
+                          >
                             {eligibleOpponents.map(opp => {
                               const oppChar = CHARACTERS[opp.characterId];
                               const isSelected = booTargetTeamId === opp.id;
+                              const hasSelection = booTargetTeamId !== null;
+                              const afterCoins = booDieRoll !== null ? opp.coins - booDieRoll : opp.coins;
                               return (
                                 <button
                                   key={opp.id}
                                   type="button"
                                   onClick={() => {
+                                    if (booTargetTeamId === opp.id) return;
                                     setBooTargetTeamId(opp.id);
                                     setBooDieRoll(null);
                                     sounds.playBoo();
                                   }}
-                                  className={`px-2 py-1.5 rounded-xl border ${oppChar.bgColor} bg-opacity-70 text-white font-bold cursor-pointer flex flex-col items-center gap-0.5 transition-all ${
-                                    isSelected ? 'border-yellow-300 ring-4 ring-purple-400 scale-105' : 'border-white/30 hover:brightness-110'
+                                  className={`@container/cell relative w-full h-full min-h-0 rounded-2xl border-2 ${oppChar.bgColor} bg-opacity-80 text-white font-bold p-2 sm:p-3 flex flex-col items-center justify-evenly gap-1 overflow-hidden cursor-pointer transition-[opacity,filter,border-color,box-shadow] ${
+                                    isSelected
+                                      ? 'border-yellow-300 ring-4 ring-purple-400 shadow-[0_0_24px_rgba(192,132,252,0.5)] brightness-110'
+                                      : hasSelection
+                                      ? 'border-white/25 opacity-65 hover:opacity-95 hover:brightness-110'
+                                      : 'border-white/30 hover:border-yellow-200/80 hover:brightness-110'
                                   }`}
                                 >
-                                  <TeamAvatar characterId={opp.characterId} size="sm" customUrl={opp.customImageUrl} />
-                                  <span className="text-[0.6875rem] font-black truncate max-w-[4.5rem] text-center">{opp.name}</span>
-                                  <CoinScore coins={opp.coins} size="sm" />
+                                  {isSelected && (
+                                    booDieRoll !== null ? (
+                                      <span className="absolute top-1.5 right-1.5 z-10 px-2 py-0.5 rounded-full bg-rose-600 border-2 border-yellow-300 font-mario text-sm sm:text-lg text-white leading-none shadow-lg">
+                                        −{booDieRoll}
+                                      </span>
+                                    ) : (
+                                      <span
+                                        className="absolute top-1.5 right-1.5 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-purple-600 border-2 border-yellow-300 flex items-center justify-center shadow-lg"
+                                        aria-hidden
+                                      >
+                                        <Ghost className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                                      </span>
+                                    )
+                                  )}
+                                  <TeamAvatar
+                                    characterId={opp.characterId}
+                                    size="lg"
+                                    customUrl={opp.customImageUrl}
+                                    className="w-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] h-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] rounded-2xl ring-2 ring-white/60 shadow-lg shrink-0"
+                                  />
+                                  <span className="font-mario text-[clamp(1rem,min(13cqw,13cqh),1.85rem)] text-white text-shadow-mario leading-tight truncate w-full text-center shrink-0">
+                                    {opp.name}
+                                  </span>
+                                  <div
+                                    className={`w-full max-w-[14rem] min-h-[clamp(2.5rem,24cqh,4.5rem)] rounded-2xl bg-black/75 border-2 px-2.5 py-1 flex items-center justify-center gap-1.5 sm:gap-2 shadow-inner shrink-0 ${
+                                      isSelected ? 'border-yellow-300' : 'border-yellow-300/50'
+                                    }`}
+                                  >
+                                    {isSelected && booDieRoll !== null ? (
+                                      <>
+                                        <span className="font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums line-through decoration-rose-400 decoration-[3px] text-white/80">
+                                          {opp.coins}
+                                        </span>
+                                        <ArrowRight
+                                          className="w-[clamp(0.9rem,10cqw,1.5rem)] h-[clamp(0.9rem,10cqw,1.5rem)] text-purple-200 shrink-0"
+                                          strokeWidth={3}
+                                          aria-hidden
+                                        />
+                                        <span
+                                          className={`font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums ${
+                                            afterCoins < 0 ? 'text-red-400' : 'text-yellow-300'
+                                          }`}
+                                        >
+                                          {afterCoins}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <MarioCoin size={eligibleOpponents.length <= 4 ? 'lg' : 'md'} />
+                                        <span
+                                          className={`font-mario text-[clamp(1.75rem,min(26cqw,28cqh),3.75rem)] leading-none tabular-nums text-shadow-mario ${
+                                            opp.coins < 0 ? 'text-red-400' : 'text-yellow-300'
+                                          }`}
+                                        >
+                                          {opp.coins}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
                                 </button>
                               );
                             })}
                           </div>
                         </div>
-                        <div className="flex-1 min-h-[12rem] flex flex-col items-center justify-center gap-2">
-                          {booTargetTeamId ? (
-                            <DiceRoller
-                              key={booTargetTeamId}
-                              compact={true}
-                              fill
-                              title="Roll the steal die!"
-                              subtitle={`How many coins from ${targetOpponent?.name}?`}
-                              themeColor="purple"
-                              onRollComplete={val => setBooDieRoll(val)}
-                            />
-                          ) : (
-                            <div className="w-full h-full min-h-[12rem] rounded-2xl border border-dashed border-purple-400/40 bg-purple-950/40 flex items-center justify-center px-4">
-                              <p className="font-mario text-base sm:text-lg text-purple-100/80 text-center">Pick a team</p>
-                            </div>
-                          )}
-                        </div>
-                        <div className="shrink-0 h-[3.25rem] flex items-center justify-center w-full">
-                          {booTargetTeamId && booDieRoll !== null && (
-                            <button
-                              type="button"
-                              onClick={handleFinishBooSteal}
-                              className="px-6 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-mario text-lg sm:text-xl rounded-2xl shadow-xl border-2 border-purple-300 flex items-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
-                            >
-                              <Ghost className="w-5 h-5" />
-                              STEAL {booDieRoll}
-                            </button>
-                          )}
+
+                        <div className="shrink-0 w-full h-[9.5rem] sm:h-[10.5rem]">
+                          <DiceRoller
+                            key={booTargetTeamId ?? 'unselected'}
+                            layout="horizontal"
+                            disabled={!booTargetTeamId}
+                            disabledTitle="1. Pick a team above"
+                            disabledButtonLabel="PICK A TEAM FIRST"
+                            title={targetOpponent ? `Roll to steal from ${targetOpponent.name}!` : 'Roll the steal die!'}
+                            rollingTitle={targetOpponent ? `Rolling for ${targetOpponent.name}...` : 'Rolling...'}
+                            rollButtonLabel="ROLL THE DIE!"
+                            rolledDetail={
+                              targetOpponent && booDieRoll !== null
+                                ? `${currentTeam.name} +${booDieRoll} · ${targetOpponent.name} −${booDieRoll}`
+                                : undefined
+                            }
+                            confirmLabel={booDieRoll !== null ? `STEAL ${booDieRoll} COINS!` : undefined}
+                            confirmIcon={<Ghost className="w-6 h-6 shrink-0" />}
+                            onConfirm={handleFinishBooSteal}
+                            themeColor="purple"
+                            onRollComplete={val => setBooDieRoll(val)}
+                          />
                         </div>
                       </div>
                     )}
