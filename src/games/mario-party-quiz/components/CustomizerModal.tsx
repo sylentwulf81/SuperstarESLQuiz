@@ -52,7 +52,7 @@ import { DEFAULT_CLASSIC_LESSON_GOAL } from '@/games/mario-blast-classic/data/cl
 import { legacySlashesToMarks } from '@/shared/markedPrompt';
 import { PromptMarkField } from './PromptMarkField';
 import { MyDecksPanel } from '@/shared/decks/MyDecksPanel';
-import { Deck, persistDeck } from '@/shared/decks/deckLibrary';
+import { Deck, normalizeQuestionSync, persistDeck } from '@/shared/decks/deckLibrary';
 import { QuestionBank } from '@/games/mario-blast-classic/data/questionBanks';
 import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
 import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
@@ -143,7 +143,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   const [view, setView] = useState<'decks' | 'editor'>('decks');
   // Deck open in the Question Editor; its questions and details autosave back into it
   const [editingDeck, setEditingDeck] = useState<Deck | null>(null);
-  const [deckSaveState, setDeckSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [deckSaveState, setDeckSaveState] = useState<'saved' | 'saving' | 'local_only' | 'error'>('saved');
+  const [editorEditVersion, setEditorEditVersion] = useState(0);
   const [isExportPdfOpen, setIsExportPdfOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -214,8 +215,24 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   const activeBlockIdRef = useRef<number>(selectedBlockId);
   const editingQuestionRef = useRef<GameQuestion>(editingQuestion);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const autosaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isDirtyRef = useRef<boolean>(false);
   const undoHistoryRef = useRef<{ blockId: number; question: GameQuestion } | null>(null);
+  const latestBlocksRef = useRef<BlockState[]>(blocks);
+  latestBlocksRef.current = blocks;
+  const editingDeckRef = useRef<Deck | null>(editingDeck);
+  editingDeckRef.current = editingDeck;
+  const viewRef = useRef<'decks' | 'editor'>(view);
+  viewRef.current = view;
+  const hasUnsavedEditorChangesRef = useRef<boolean>(false);
+  const isLeavingRef = useRef<boolean>(false);
+  const cloudWarnedRef = useRef<boolean>(false);
+  const onUpdateBlockQuestionRef = useRef(onUpdateBlockQuestion);
+  onUpdateBlockQuestionRef.current = onUpdateBlockQuestion;
+  const isLoggedInRef = useRef(isLoggedIn);
+  isLoggedInRef.current = isLoggedIn;
+  const saveQuestionBankRef = useRef(saveQuestionBank);
+  saveQuestionBankRef.current = saveQuestionBank;
 
   // Synchronize ref on state changes
   useEffect(() => {
@@ -224,10 +241,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
 
   // Sanitize helper
   const sanitizeQuestion = useCallback((q: GameQuestion): GameQuestion => {
-    return {
-      ...q,
-      title: legacySlashesToMarks(q.title || ''),
-    };
+    return normalizeQuestionSync(q);
   }, []);
 
   // Flush pending save immediately
@@ -238,8 +252,13 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     }
     if (isDirtyRef.current) {
       const sanitized = sanitizeQuestion(editingQuestionRef.current);
-      onUpdateBlockQuestion(activeBlockIdRef.current, sanitized);
+      const targetBlockId = activeBlockIdRef.current;
+      latestBlocksRef.current = latestBlocksRef.current.map(b =>
+        b.id === targetBlockId ? { ...b, question: sanitized } : b
+      );
+      onUpdateBlockQuestion(targetBlockId, sanitized);
       isDirtyRef.current = false;
+      hasUnsavedEditorChangesRef.current = true;
       setSaveStatus('saved');
     }
   }, [onUpdateBlockQuestion, sanitizeQuestion]);
@@ -283,6 +302,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       question: { ...q, id: idx + 1, blockNumber: idx + 1 },
     }));
     if (onReorderBlocks) {
+      latestBlocksRef.current = resizedBlocks;
       onReorderBlocks(resizedBlocks);
     } else if (onResizeBlocks) {
       onResizeBlocks(clamped);
@@ -291,10 +311,14 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       activeBlockIdRef.current = clamped;
       setSelectedBlockId(clamped);
     }
+    hasUnsavedEditorChangesRef.current = true;
+    setEditorEditVersion(v => v + 1);
   }, [blocks, selectedBlockId, flushSave, sanitizeQuestion, onReorderBlocks, onResizeBlocks]);
 
   // Push updates with 350ms debounce
   const updateDraftQuestion = useCallback((updater: (prev: GameQuestion) => GameQuestion) => {
+    hasUnsavedEditorChangesRef.current = true;
+    setEditorEditVersion(v => v + 1);
     setEditingQuestion((prev) => {
       const updated = updater(prev);
       editingQuestionRef.current = updated;
@@ -306,7 +330,11 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       }
       debounceTimerRef.current = setTimeout(() => {
         const sanitized = sanitizeQuestion(updated);
-        onUpdateBlockQuestion(activeBlockIdRef.current, sanitized);
+        const targetBlockId = activeBlockIdRef.current;
+        latestBlocksRef.current = latestBlocksRef.current.map(b =>
+          b.id === targetBlockId ? { ...b, question: sanitized } : b
+        );
+        onUpdateBlockQuestion(targetBlockId, sanitized);
         isDirtyRef.current = false;
         setSaveStatus('saved');
       }, 350);
@@ -315,14 +343,45 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     });
   }, [onUpdateBlockQuestion, sanitizeQuestion]);
 
-  // Clean up debounce on unmount
+  // Flush unsaved draft & deck edits on unmount or browser tab close/reload
   useEffect(() => {
-    return () => {
+    const flushNowSync = () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      if (isDirtyRef.current) {
+        const sanitized = sanitizeQuestion(editingQuestionRef.current);
+        const targetBlockId = activeBlockIdRef.current;
+        latestBlocksRef.current = latestBlocksRef.current.map(b =>
+          b.id === targetBlockId ? { ...b, question: sanitized } : b
+        );
+        onUpdateBlockQuestionRef.current(targetBlockId, sanitized);
+        isDirtyRef.current = false;
+        hasUnsavedEditorChangesRef.current = true;
+      }
+      if (viewRef.current === 'editor' && editingDeckRef.current && hasUnsavedEditorChangesRef.current) {
+        const questions = latestBlocksRef.current.map(b =>
+          b.id === activeBlockIdRef.current ? sanitizeQuestion(editingQuestionRef.current) : b.question
+        );
+        hasUnsavedEditorChangesRef.current = false;
+        void persistDeck(
+          { ...editingDeckRef.current, questions },
+          isLoggedInRef.current ? saveQuestionBankRef.current : undefined
+        );
       }
     };
-  }, []);
+
+    window.addEventListener('beforeunload', flushNowSync);
+    return () => {
+      window.removeEventListener('beforeunload', flushNowSync);
+      flushNowSync();
+    };
+  }, [sanitizeQuestion]);
 
   // Switching blocks safely flushes current draft first
   const handleSelectBlock = (newId: number) => {
@@ -380,8 +439,10 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     }));
 
     if (onReorderBlocks) {
+      latestBlocksRef.current = reindexedBlocks;
       onReorderBlocks(reindexedBlocks);
     } else {
+      latestBlocksRef.current = reindexedBlocks;
       reindexedBlocks.forEach(b => onUpdateBlockQuestion(b.id, b.question));
     }
 
@@ -392,6 +453,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     setEditingQuestion(newQ);
     editingQuestionRef.current = newQ;
     isDirtyRef.current = false;
+    hasUnsavedEditorChangesRef.current = true;
+    setEditorEditVersion(v => v + 1);
     setSaveStatus('saved');
 
     toast.info(`Moved Question to Block #${newTargetId}`);
@@ -428,8 +491,10 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     }));
 
     if (onReorderBlocks) {
+      latestBlocksRef.current = reindexedBlocks;
       onReorderBlocks(reindexedBlocks);
     } else if (onResizeBlocks) {
+      latestBlocksRef.current = reindexedBlocks;
       onResizeBlocks(reindexedBlocks.length);
       reindexedBlocks.forEach(b => onUpdateBlockQuestion(b.id, b.question));
     }
@@ -440,6 +505,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     setEditingQuestion(newBlankQ);
     editingQuestionRef.current = newBlankQ;
     isDirtyRef.current = false;
+    hasUnsavedEditorChangesRef.current = true;
+    setEditorEditVersion(v => v + 1);
     setSaveStatus('saved');
 
     toast.success(`Inserted New Question at Block #${newTargetId}!`);
@@ -471,8 +538,10 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     }));
 
     if (onReorderBlocks) {
+      latestBlocksRef.current = reindexedBlocks;
       onReorderBlocks(reindexedBlocks);
     } else if (onResizeBlocks) {
+      latestBlocksRef.current = reindexedBlocks;
       reindexedBlocks.forEach(b => onUpdateBlockQuestion(b.id, b.question));
       onResizeBlocks(reindexedBlocks.length);
     }
@@ -484,34 +553,60 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     setEditingQuestion(newQ);
     editingQuestionRef.current = newQ;
     isDirtyRef.current = false;
+    hasUnsavedEditorChangesRef.current = true;
+    setEditorEditVersion(v => v + 1);
     setSaveStatus('saved');
 
     toast.info(`Deleted Question Block #${selectedBlockId}`);
   }, [blocks, selectedBlockId, flushSave, onReorderBlocks, onUpdateBlockQuestion, onResizeBlocks]);
 
-  // Safe modal close
   // Questions as they stand, including an unflushed draft in the editor
-  const currentQuestions = () =>
-    blocks.map(b => (b.id === activeBlockIdRef.current ? sanitizeQuestion(editingQuestionRef.current) : b.question));
+  const currentQuestions = useCallback(() => {
+    return latestBlocksRef.current.map(b =>
+      b.id === activeBlockIdRef.current ? sanitizeQuestion(editingQuestionRef.current) : b.question
+    );
+  }, [sanitizeQuestion]);
 
-  const saveEditingDeck = useCallback(async (deck: Deck, questions: GameQuestion[]) => {
+  const saveEditingDeck = useCallback(async (deck: Deck, questions: GameQuestion[]): Promise<boolean> => {
     setDeckSaveState('saving');
     const result = await persistDeck({ ...deck, questions }, isLoggedIn ? saveQuestionBank : undefined);
-    const ok = result.savedLocally || result.savedToCloud;
-    setDeckSaveState(ok ? 'saved' : 'error');
-    if (!ok) {
+    if (!result.savedLocally && !result.savedToCloud) {
+      setDeckSaveState('error');
       toast.error(`Could not save “${deck.name}”`, {
         description: result.cloudError || 'Browser storage is full (large question images use it up). Sign in to save to the cloud.',
       });
+      return false;
     }
+    if (isLoggedIn && !result.savedToCloud) {
+      setDeckSaveState('local_only');
+      if (!cloudWarnedRef.current) {
+        cloudWarnedRef.current = true;
+        toast.warning(`Saved “${deck.name}” on this device only`, {
+          description: result.cloudError || 'Could not reach Firestore right now.',
+        });
+      }
+      return true;
+    }
+    cloudWarnedRef.current = false;
+    hasUnsavedEditorChangesRef.current = false;
+    setDeckSaveState('saved');
+    return true;
   }, [isLoggedIn, saveQuestionBank]);
 
-  // Autosave the open deck shortly after its questions or details change
+  // Autosave the open deck shortly after its questions or details are edited
   useEffect(() => {
-    if (view !== 'editor' || !editingDeck) return;
-    const timer = setTimeout(() => void saveEditingDeck(editingDeck, blocks.map(b => b.question)), 800);
-    return () => clearTimeout(timer);
-  }, [blocks, editingDeck, view, saveEditingDeck]);
+    if (view !== 'editor' || !editingDeck || editorEditVersion === 0) return;
+    autosaveTimerRef.current = setTimeout(() => {
+      autosaveTimerRef.current = null;
+      void saveEditingDeck(editingDeck, currentQuestions());
+    }, 800);
+    return () => {
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, [blocks, editingDeck, editorEditVersion, view, saveEditingDeck, currentQuestions]);
 
   const handleLoadDeck = (deck: QuestionBank) => {
     flushSave();
@@ -523,37 +618,70 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     handleLoadDeck(deck);
     activeBlockIdRef.current = 1;
     setSelectedBlockId(1);
+    const firstQ = deck.questions[0] ? { ...deck.questions[0] } : makeBlankQuestion(0);
+    setEditingQuestion(firstQ);
+    editingQuestionRef.current = firstQ;
+    isDirtyRef.current = false;
+    setSaveStatus('saved');
+    latestBlocksRef.current = deck.questions.map((q, idx) => ({
+      id: idx + 1,
+      isOpened: false,
+      isIncorrectCleared: false,
+      question: { ...q, id: idx + 1, blockNumber: idx + 1 },
+    }));
+    cloudWarnedRef.current = false;
+    hasUnsavedEditorChangesRef.current = false;
+    setEditorEditVersion(0);
     setEditingDeck(deck);
+    editingDeckRef.current = deck;
     setDeckSaveState('saved');
     setView('editor');
   };
 
   const updateDeckDetails = (patch: Partial<Deck>) => {
+    hasUnsavedEditorChangesRef.current = true;
+    setEditorEditVersion(v => v + 1);
     setEditingDeck(prev => (prev ? { ...prev, ...patch } : prev));
   };
 
-  // Leaving the editor with blank prompts asks first; a new question set starts with every prompt empty
+  // Leaving the editor flushes & awaits saving first; blank prompts still confirm before leaving
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
-  const guardLeave = (leave: () => void) => {
-    flushSave();
-    sounds.playClick();
-    if (view === 'editor' && editingDeck) {
-      // Save now: the autosave timer would not run once the Studio closes
-      void saveEditingDeck(editingDeck, currentQuestions());
-      if (blankPromptBlockIds.length > 0) {
-        setIsMoreMenuOpen(false);
-        setPendingLeave(() => leave);
-        return;
+  const guardLeave = async (leave: () => void) => {
+    if (isLeavingRef.current) return;
+    isLeavingRef.current = true;
+    try {
+      flushSave();
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
       }
+      sounds.playClick();
+      if (view === 'editor' && editingDeckRef.current) {
+        await saveEditingDeck(editingDeckRef.current, currentQuestions());
+        if (blankPromptBlockIds.length > 0) {
+          setIsMoreMenuOpen(false);
+          setPendingLeave(() => leave);
+          return;
+        }
+      }
+      leave();
+    } finally {
+      isLeavingRef.current = false;
     }
-    leave();
   };
 
-  const handleClose = () => guardLeave(onClose);
-  const handleBackToDecks = () => guardLeave(() => {
-    setView('decks');
-    setEditingDeck(null);
-  });
+  const handleClose = () => {
+    void guardLeave(onClose);
+  };
+  const handleBackToDecks = () => {
+    void guardLeave(() => {
+      setView('decks');
+      setEditingDeck(null);
+      editingDeckRef.current = null;
+      hasUnsavedEditorChangesRef.current = false;
+      setEditorEditVersion(0);
+    });
+  };
 
   const handleExportJson = () => {
     sounds.playClick();
@@ -1061,14 +1189,24 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
             {view === 'editor' && (
               <span
                 className={`hidden sm:flex items-center gap-1 text-xs font-semibold ${
-                  deckSaveState === 'error' ? 'text-rose-300' : saveStatus === 'saving' || deckSaveState === 'saving' ? 'text-amber-300' : 'text-slate-400'
+                  deckSaveState === 'error'
+                    ? 'text-rose-300'
+                    : saveStatus === 'saving' || deckSaveState === 'saving' || deckSaveState === 'local_only'
+                    ? 'text-amber-300'
+                    : 'text-slate-400'
                 }`}
                 aria-live="polite"
               >
-                {deckSaveState === 'error' ? 'Not saved' : saveStatus === 'saving' || deckSaveState === 'saving' ? 'Saving…' : (
+                {deckSaveState === 'error' ? (
+                  'Not saved'
+                ) : saveStatus === 'saving' || deckSaveState === 'saving' ? (
+                  'Saving…'
+                ) : deckSaveState === 'local_only' ? (
+                  'Saved locally (cloud sync failed)'
+                ) : (
                   <>
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    Saved to deck
+                    {isLoggedIn ? 'Saved to cloud' : 'Saved on this device'}
                   </>
                 )}
               </span>
@@ -1144,7 +1282,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                       type="button"
                       onClick={() => {
                         setIsMoreMenuOpen(false);
-                        guardLeave(() => {
+                        void guardLeave(() => {
                           onClose();
                           onBackToLauncher();
                         });
@@ -1300,6 +1438,20 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
           <MyDecksPanel
             activeBankId={currentActiveBankId}
             theme={theme}
+            builtInDeck={{
+              id: `builtin_${theme}`,
+              name: `${THEME_UI[theme].gameTitle} (Built-in)`,
+              lessonGoal: theme === 'classic' ? DEFAULT_CLASSIC_LESSON_GOAL : '',
+              questions:
+                theme === 'halloween'
+                  ? HALLOWEEN_QUESTIONS
+                  : theme === 'summer'
+                  ? SUMMER_QUESTIONS
+                  : theme === 'classic'
+                  ? CLASSIC_QUESTIONS
+                  : DEFAULT_QUESTIONS,
+              updatedAt: '',
+            }}
             isLiveGame={isLiveGame}
             liveBoardQuestions={isLiveGame ? blocks.map(b => b.question) : undefined}
             isShuffleEnabled={isShuffleEnabled}
@@ -1777,7 +1929,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                         updateDraftQuestion(prev => ({
                           ...prev,
                           imageUrl: newImg,
-                          image: newImg,
+                          image: undefined,
                         }));
                       }}
                       isLoggedIn={isLoggedIn}

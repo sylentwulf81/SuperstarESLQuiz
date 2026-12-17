@@ -18,17 +18,11 @@ import { ClassicRulebookModal } from './components/ClassicRulebookModal';
 import { MysteryBlocksMiniGame } from './components/MysteryBlocksMiniGame';
 import { SuperMushroomMiniGame } from './components/SuperMushroomMiniGame';
 import { RoundOverOverlay } from './components/RoundOverOverlay';
-import { useAuth } from '@/shared/context/AuthContext';
 import { useStageScale } from '@/shared/hooks/useStageScale';
-import { BlockState, GameQuestion, QuestionType, RewardCard, RewardCardActionOptions, Team } from '@/shared/types';
+import { BlockState, GameQuestion, RewardCard, RewardCardActionOptions, Team } from '@/shared/types';
 import { loadShowCatchUpNote, persistShowCatchUpNote } from '@/games/mario-party-quiz/data/rewards';
 import { loadClassicTestGame, persistClassicTestGame } from './data/classicRewards';
-import {
-  loadClassicLessonGoal,
-  persistClassicLessonGoal,
-  resetClassicLessonGoal,
-} from './data/classicLesson';
-import { legacySlashesToMarks } from '@/shared/markedPrompt';
+import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
 import { EngineEffect, afterPaint, playEngineSound } from '@/shared/engineFx';
 import { bgm } from '@/shared/utils/bgm';
 import { preloadRevealArt } from '@/games/mario-party-quiz/data/revealArt';
@@ -44,11 +38,8 @@ import type { MysteryBlockOutcome, SuperMushroomOffer } from './engine';
 import {
   clearPreparedShufflePlan,
   createGameBlocks,
-  getDeckLength,
-  getSavedWorkingDeck,
   isAutoShuffleEnabled,
   loadPreparedShufflePlan,
-  makeBlankQuestion,
   TOTAL_BLOCKS,
 } from '@/games/mario-party-quiz/createBlocks';
 
@@ -70,7 +61,6 @@ export function MarioBlastClassic({
   onToggleSound,
   initialOpenStudio = false,
 }: MarioBlastClassicProps) {
-  const { user, isLoggedIn, saveQuestionsCloud, loadQuestionsCloud } = useAuth();
   const theme = CLASSIC_THEME;
   const [state, setState] = useState(() => createClassicState(createGameBlocks(theme), loadClassicTestGame()));
   const [showCatchUpNote, setShowCatchUpNote] = useState(loadShowCatchUpNote);
@@ -81,7 +71,6 @@ export function MarioBlastClassic({
   const bumpShuffleState = useCallback(() => setShuffleStateVersion(v => v + 1), []);
   const handleOpenBoardPdf = useCallback(() => setIsBoardExportPdfOpen(true), []);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [lessonGoal, setLessonGoal] = useState(loadClassicLessonGoal);
   // Game screens scale as a 16:9 stage; the Studio keeps normal desktop sizing
   useStageScale(!isCustomizerOpen);
   const [isReviewingRound, setIsReviewingRound] = useState(false);
@@ -135,47 +124,50 @@ export function MarioBlastClassic({
     };
   }, []);
 
-  useEffect(() => {
-    if (isLoggedIn && user) {
-      loadQuestionsCloud(theme)
-        .then(cloud => {
-          if (cloud && cloud.questions.length > 0) {
-            dispatch({
-              type: 'SET_BLOCKS',
-              blocks: createGameBlocks(theme, cloud.questions),
-              toast: `☁️ Synced ${cloud.questions.length} custom questions from Firestore!`,
-            });
-          }
-          if (cloud?.lessonGoal?.trim()) {
-            setLessonGoal(cloud.lessonGoal.trim());
-            persistClassicLessonGoal(cloud.lessonGoal);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [isLoggedIn, user?.uid, theme, dispatch]);
-
   const {
     view, teams, currentTeamIndex, blocks, selectedBlockId, slots, drawnTeamIds, passedTeamIds,
     selectedAnsweringTeamId, pendingCard, mysteryOutcomes, mushroomOffers, roundOverReason, testMode,
   } = state;
+
+  const onReplaceBlocks = useCallback(
+    (nextBlocks: BlockState[], toastMsg?: string) => {
+      dispatch({ type: 'SET_BLOCKS', blocks: nextBlocks, toast: toastMsg });
+    },
+    [dispatch]
+  );
+
+  const onUpdateBlock = useCallback(
+    (blockId: number, question: GameQuestion) => {
+      dispatch({ type: 'UPDATE_QUESTION', blockId, question });
+    },
+    [dispatch]
+  );
+
+  const deck = useUniversalDeck({
+    theme,
+    blocks,
+    isStudioOpen: isCustomizerOpen,
+    isLiveGame: view === 'board',
+    onReplaceBlocks,
+    onUpdateBlock,
+    showToast,
+  });
+
   const activeTeam = classicActiveTeam(state);
   const openedBlocksCount = classicOpenedCount(state);
   const boardCleared = classicBoardCleared(state);
-  // Re-read whenever the working deck changes (blocks are persisted alongside)
-  const deckLength = useMemo(() => getDeckLength(theme), [theme, blocks]);
   const autoShuffleOn = useMemo(
     () => isAutoShuffleEnabled(theme),
     [theme, isCustomizerOpen, shuffleStateVersion]
   );
   const hasPreparedShuffle = useMemo(() => {
     if (!autoShuffleOn) return false;
-    return loadPreparedShufflePlan(theme, getSavedWorkingDeck(theme)) !== null;
-  }, [theme, blocks, isCustomizerOpen, shuffleStateVersion, autoShuffleOn]);
+    return loadPreparedShufflePlan(theme, deck.workingQuestionsRef.current) !== null;
+  }, [theme, blocks, isCustomizerOpen, shuffleStateVersion, autoShuffleOn, deck.workingQuestionsRef]);
   const handleClearPreparedShuffle = useCallback(() => {
-    clearPreparedShufflePlan(theme, getSavedWorkingDeck(theme));
+    clearPreparedShufflePlan(theme, deck.workingQuestionsRef.current);
     bumpShuffleState();
-  }, [theme, bumpShuffleState]);
+  }, [theme, bumpShuffleState, deck.workingQuestionsRef]);
   // Bolt Performance Optimization: Memoize answering team, remaining cards, and selected block
   // lookups to eliminate linear array scans (.find and .filter) on every render tick or UI state update.
   const answeringTeam = useMemo(() => {
@@ -193,21 +185,9 @@ export function MarioBlastClassic({
 
   const selectedQuestion = selectedBlock?.question;
 
-  const persistQuestions = (updatedBlocks: typeof blocks) => {
-    const rawQuestions = updatedBlocks.map(b => b.question);
-    try {
-      localStorage.setItem(`mp_custom_blocks_v5_${theme}`, JSON.stringify(rawQuestions));
-    } catch {
-      // ignore
-    }
-    if (isLoggedIn && user) {
-      saveQuestionsCloud(theme, rawQuestions, { lessonGoal }).catch(() => {});
-    }
-  };
-
   const handleStartGame = (configuredTeams: Team[]) => {
     void bgm.playOnHostGesture();
-    dispatch({ type: 'START', teams: configuredTeams, blocks: createGameBlocks(theme, undefined, true) });
+    dispatch({ type: 'START', teams: configuredTeams, blocks: deck.getStartBlocks() });
   };
 
   const handleToggleTestGame = useCallback(() => {
@@ -215,162 +195,6 @@ export function MarioBlastClassic({
     persistClassicTestGame(next);
     dispatch({ type: 'SET_TEST_MODE', on: next });
   }, [dispatch, testMode]);
-
-  const handleLessonGoalChange = (goal: string) => {
-    setLessonGoal(goal);
-    persistClassicLessonGoal(goal);
-  };
-
-  const commitLessonGoal = (goal: string) => {
-    const next = goal.trim();
-    setLessonGoal(next);
-    persistClassicLessonGoal(next);
-    if (isLoggedIn && user) {
-      saveQuestionsCloud(theme, blocks.map(b => b.question), { lessonGoal: next }).catch(() => {});
-    }
-  };
-
-  const handleUpdateBlockQuestion = (blockId: number, updatedQuestion: GameQuestion) => {
-    dispatch({ type: 'UPDATE_QUESTION', blockId, question: updatedQuestion });
-    const sanitized: GameQuestion = {
-      ...updatedQuestion,
-      rewardCoins: updatedQuestion.type === 'mystery_card' ? 0 : Math.max(0, Number(updatedQuestion.rewardCoins) || 0),
-    };
-    persistQuestions(blocks.map(b => (b.id === blockId ? { ...b, question: sanitized } : b)));
-  };
-
-  const [activeBankId, setActiveBankId] = useState<string | undefined>(() => {
-    try {
-      return localStorage.getItem(`mp_active_bank_id_${theme}`) || undefined;
-    } catch {
-      return undefined;
-    }
-  });
-  const [activeBankName, setActiveBankName] = useState<string | undefined>(() => {
-    try {
-      return localStorage.getItem(`mp_active_bank_name_${theme}`) || undefined;
-    } catch {
-      return undefined;
-    }
-  });
-
-  const handleActiveBankChange = useCallback((bankId?: string, bankName?: string) => {
-    setActiveBankId(bankId);
-    setActiveBankName(bankName);
-    try {
-      if (bankId) localStorage.setItem(`mp_active_bank_id_${theme}`, bankId);
-      else localStorage.removeItem(`mp_active_bank_id_${theme}`);
-      if (bankName) localStorage.setItem(`mp_active_bank_name_${theme}`, bankName);
-      else localStorage.removeItem(`mp_active_bank_name_${theme}`);
-    } catch {
-      // storage unavailable
-    }
-  }, [theme]);
-
-  const handleResetAllQuestions = () => {
-    handleActiveBankChange(undefined, undefined);
-    try {
-      localStorage.removeItem(`mp_custom_blocks_v5_${theme}`);
-    } catch {
-      // ignore
-    }
-    const defaultBlocks = createGameBlocks(theme);
-    dispatch({
-      type: 'SET_BLOCKS',
-      blocks: defaultBlocks,
-      toast: `🔄 Restored the default Have You Ever lesson (${defaultBlocks.length} prompts)!`,
-    });
-    setLessonGoal(resetClassicLessonGoal());
-  };
-
-  const handleResizeBlocks = (newCount: number) => {
-    const rawQuestions = blocks.map(b => b.question);
-    const resizedBlocks = createGameBlocks(theme, rawQuestions, false, newCount);
-    dispatch({
-      type: 'SET_BLOCKS',
-      blocks: resizedBlocks,
-      toast: `📏 Deck adjusted to ${resizedBlocks.length} blocks!`,
-    });
-    persistQuestions(resizedBlocks);
-  };
-
-  const handleCreateBlankDeck = (count?: number, defaultType: QuestionType = 'open_trivia') => {
-    handleActiveBankChange(undefined, undefined);
-    const target = count ?? blocks.length;
-    const blankQuestions = Array.from({ length: target }, (_, i) => makeBlankQuestion(i, defaultType));
-    const newBlocks = createGameBlocks(theme, blankQuestions, false, target);
-    dispatch({
-      type: 'SET_BLOCKS',
-      blocks: newBlocks,
-      toast: `✨ Created a fresh blank question deck (${target} blocks)!`,
-    });
-    setLessonGoal('');
-    persistClassicLessonGoal('');
-    persistQuestions(newBlocks);
-  };
-
-  const handleReorderBlocks = useCallback((newBlocks: BlockState[]) => {
-    dispatch({
-      type: 'SET_BLOCKS',
-      blocks: newBlocks,
-    });
-    persistQuestions(newBlocks);
-  }, [dispatch, persistQuestions]);
-
-  const handleApplyQuestionBank = useCallback((questions: GameQuestion[], goal: string, name: string, bankId?: string) => {
-    handleActiveBankChange(bankId, name);
-    const nextGoal = goal.trim();
-    const normalized = questions.map(question => ({
-      ...question,
-      title: legacySlashesToMarks(question.title),
-    }));
-    setLessonGoal(nextGoal);
-    persistClassicLessonGoal(nextGoal);
-    const next = createGameBlocks(theme, normalized);
-    dispatch({
-      type: 'SET_BLOCKS',
-      blocks: next,
-      toast: `📚 ${name}`,
-    });
-    try {
-      localStorage.setItem(`mp_custom_blocks_v5_${theme}`, JSON.stringify(next.map(block => block.question)));
-    } catch {
-      // ignore
-    }
-    if (isLoggedIn && user) {
-      saveQuestionsCloud(theme, next.map(block => block.question), { lessonGoal: nextGoal }).catch(() => {});
-    }
-  }, [dispatch, handleActiveBankChange, isLoggedIn, saveQuestionsCloud, theme, user]);
-
-  const handleManualSync = useCallback(async () => {
-    if (!isLoggedIn) {
-      showToast('ℹ️ Sign in with Google to sync questions to the cloud.');
-      return false;
-    }
-    const success = await saveQuestionsCloud(theme, blocks.map(b => b.question), { lessonGoal });
-    showToast(success ? '☁️ Questions backed up to Firestore!' : '⚠️ Could not sync to Firestore.');
-    return success;
-  }, [isLoggedIn, saveQuestionsCloud, blocks, lessonGoal, showToast]);
-
-  const handleManualLoad = useCallback(async () => {
-    if (!isLoggedIn) {
-      showToast('ℹ️ Sign in with Google to load your cloud questions.');
-      return false;
-    }
-    const cloud = await loadQuestionsCloud(theme);
-    if (cloud && cloud.questions.length > 0) {
-      const next = createGameBlocks(theme, cloud.questions);
-      dispatch({ type: 'SET_BLOCKS', blocks: next, toast: `☁️ Loaded ${cloud.questions.length} custom questions!` });
-      persistQuestions(next);
-      if (cloud.lessonGoal?.trim()) {
-        setLessonGoal(cloud.lessonGoal.trim());
-        persistClassicLessonGoal(cloud.lessonGoal);
-      }
-      return true;
-    }
-    showToast('ℹ️ No custom Classic questions found in Firestore.');
-    return false;
-  }, [isLoggedIn, loadQuestionsCloud, dispatch, showToast]);
 
   const handleRewardResolved = useCallback((card: RewardCard, options?: RewardCardActionOptions) => {
     dispatch({ type: 'RESOLVE_CARD', card, options });
@@ -448,12 +272,12 @@ export function MarioBlastClassic({
         {view === 'setup' && (
           <SetupScreen
             theme={theme}
-            lessonGoal={lessonGoal}
+            lessonGoal={deck.lessonGoal}
             onStartGame={handleStartGame}
             onOpenRules={() => setIsRulesModalOpen(true)}
             onOpenStudio={() => setIsCustomizerOpen(true)}
             onBackToLauncher={onExitToLauncher}
-            deckLength={deckLength}
+            deckLength={deck.deckLength}
             isShuffleEnabled={autoShuffleOn}
             hasPreparedShuffle={hasPreparedShuffle}
             onClearPreparedShuffle={handleClearPreparedShuffle}
@@ -481,8 +305,8 @@ export function MarioBlastClassic({
               openedCount={openedBlocksCount}
               totalBlocks={blocks.length || TOTAL_BLOCKS}
               isGameOver={boardCleared}
-              onManualSync={handleManualSync}
-              onManualLoad={handleManualLoad}
+              onManualSync={deck.handleManualSync}
+              onManualLoad={deck.handleManualLoad}
             />
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
               {teams.length <= 4 ? (
@@ -533,7 +357,7 @@ export function MarioBlastClassic({
         {selectedQuestion && (
           <ClassicRoundModal
             question={selectedQuestion}
-            lessonGoal={lessonGoal.trim()}
+            lessonGoal={deck.lessonGoal.trim()}
             pickingTeam={activeTeam!}
             teams={teams}
             slots={slots}
@@ -602,7 +426,7 @@ export function MarioBlastClassic({
             reason={roundOverReason}
             cardCount={slots.length}
             question={selectedQuestion}
-            lessonGoal={lessonGoal.trim()}
+            lessonGoal={deck.lessonGoal.trim()}
             onContinue={handleContinueRoundOver}
           />
         )}
@@ -617,26 +441,26 @@ export function MarioBlastClassic({
           <CustomizerModal
             theme={theme}
             blocks={blocks}
-            onUpdateBlockQuestion={handleUpdateBlockQuestion}
-            onResetAllQuestions={handleResetAllQuestions}
-            onResizeBlocks={handleResizeBlocks}
-            onCreateBlankDeck={handleCreateBlankDeck}
-            onReorderBlocks={handleReorderBlocks}
-            onSaveCloud={async () => { await handleManualSync(); }}
-            onLoadCloud={async () => { await handleManualLoad(); }}
+            onUpdateBlockQuestion={deck.handleUpdateBlockQuestion}
+            onResetAllQuestions={deck.handleResetAllQuestions}
+            onResizeBlocks={deck.handleResizeBlocks}
+            onCreateBlankDeck={deck.handleCreateBlankDeck}
+            onReorderBlocks={deck.handleReorderBlocks}
+            onSaveCloud={async () => { await deck.handleManualSync(); }}
+            onLoadCloud={async () => { await deck.handleManualLoad(); }}
             onClose={() => setIsCustomizerOpen(false)}
             onBackToLauncher={onExitToLauncher}
             showCatchUpNote={showCatchUpNote}
             onToggleCatchUpNote={handleToggleCatchUpNote}
-            lessonGoal={lessonGoal}
-            onLessonGoalChange={handleLessonGoalChange}
-            onLessonGoalCommit={commitLessonGoal}
+            lessonGoal={deck.lessonGoal}
+            onLessonGoalChange={deck.handleLessonGoalChange}
+            onLessonGoalCommit={deck.commitLessonGoal}
             testGame={testMode}
             onToggleTestGame={handleToggleTestGame}
-            onApplyQuestionBank={handleApplyQuestionBank}
-            activeBankId={activeBankId}
-            activeBankName={activeBankName}
-            onActiveBankChange={handleActiveBankChange}
+            onApplyQuestionBank={deck.handleApplyQuestionBank}
+            activeBankId={deck.activeBankId}
+            activeBankName={deck.activeBankName}
+            onActiveBankChange={deck.handleActiveBankChange}
             isLiveGame={view === 'board'}
             onPreparedShuffleChange={bumpShuffleState}
           />
@@ -647,8 +471,8 @@ export function MarioBlastClassic({
         {isBoardExportPdfOpen && (
           <ExportPdfModal
             questions={blocks.map(b => b.question)}
-            deckName={activeBankName || THEME_UI[theme].gameTitle}
-            lessonGoal={lessonGoal}
+            deckName={deck.activeBankName || THEME_UI[theme].gameTitle}
+            lessonGoal={deck.lessonGoal}
             isBoardOrder
             onClose={() => setIsBoardExportPdfOpen(false)}
           />

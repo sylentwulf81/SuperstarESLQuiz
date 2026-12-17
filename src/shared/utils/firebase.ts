@@ -27,6 +27,9 @@ import { THEME_UI } from '@/shared/themeMeta';
 export interface SavedQuestionSet {
   questions: Question[];
   lessonGoal?: string;
+  updatedAt?: string;
+  activeBankId?: string;
+  activeBankName?: string;
 }
 
 export interface CloudQuestionBank {
@@ -141,10 +144,18 @@ export async function saveQuestionsToFirestore(
   userId: string,
   theme: string,
   questions: Question[],
-  extras?: { lessonGoal?: string }
+  extras?: { lessonGoal?: string; updatedAt?: string; activeBankId?: string; activeBankName?: string }
 ): Promise<boolean> {
   if (!userId) return false;
   try {
+    const questionsData = JSON.stringify(questions);
+    const approximateBytes = new Blob([questionsData]).size;
+    if (approximateBytes > 950_000) {
+      console.warn(
+        `Question deck for ${theme} is ${(approximateBytes / 1024 / 1024).toFixed(2)} MB, exceeding Firestore's 1 MB document limit.`
+      );
+      return false;
+    }
     const deckRef = doc(db, 'users', userId, 'questionSets', theme);
     await setDoc(
       deckRef,
@@ -153,9 +164,11 @@ export async function saveQuestionsToFirestore(
         userId: userId,
         title: THEME_UI[(theme as GameTheme)]?.firebaseTitle || `${theme} Custom Questions`,
         theme,
-        questionsData: JSON.stringify(questions),
-        updatedAt: new Date().toISOString(),
+        questionsData,
+        updatedAt: extras?.updatedAt || new Date().toISOString(),
         ...(extras?.lessonGoal !== undefined ? { lessonGoal: extras.lessonGoal } : {}),
+        ...(extras?.activeBankId !== undefined ? { activeBankId: extras.activeBankId } : {}),
+        ...(extras?.activeBankName !== undefined ? { activeBankName: extras.activeBankName } : {}),
       },
       { merge: true }
     );
@@ -185,6 +198,15 @@ export async function loadQuestionsFromFirestore(
           return {
             questions: parsed,
             lessonGoal: typeof data.lessonGoal === 'string' ? data.lessonGoal : undefined,
+            updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : undefined,
+            activeBankId:
+              typeof data.activeBankId === 'string' && data.activeBankId.trim()
+                ? data.activeBankId
+                : undefined,
+            activeBankName:
+              typeof data.activeBankName === 'string' && data.activeBankName.trim()
+                ? data.activeBankName
+                : undefined,
           };
         }
       }
@@ -210,7 +232,7 @@ export interface SaveBankResult {
  */
 export async function saveQuestionBankToFirestore(
   userId: string,
-  bank: { id?: string; name: string; lessonGoal: string; questions: Question[]; folder?: string; description?: string }
+  bank: { id?: string; name: string; lessonGoal: string; questions: Question[]; folder?: string; description?: string; updatedAt?: string }
 ): Promise<SaveBankResult> {
   if (!userId) {
     return { saved: null, error: 'User is not signed in' };
@@ -228,7 +250,7 @@ export async function saveQuestionBankToFirestore(
     name,
     lessonGoal: bank.lessonGoal.trim(),
     questions: bank.questions,
-    updatedAt: new Date().toISOString(),
+    updatedAt: bank.updatedAt || new Date().toISOString(),
     ...(bank.folder !== undefined ? { folder: bank.folder } : {}),
     ...(bank.description !== undefined ? { description: bank.description } : {}),
   };
@@ -251,7 +273,7 @@ export async function saveQuestionBankToFirestore(
         kind: 'library',
         name: saved.name,
         title: saved.name,
-        theme: 'classic',
+        theme: 'universal',
         lessonGoal: saved.lessonGoal,
         questionsData,
         updatedAt: saved.updatedAt,

@@ -12,9 +12,21 @@ interface AuthContextType {
   loginWithGoogle: () => Promise<void>;
   loginAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
-  saveQuestionsCloud: (theme: GameTheme, questions: Question[], extras?: { lessonGoal?: string }) => Promise<boolean>;
+  saveQuestionsCloud: (
+    theme: GameTheme,
+    questions: Question[],
+    extras?: { lessonGoal?: string; updatedAt?: string; activeBankId?: string; activeBankName?: string }
+  ) => Promise<boolean>;
   loadQuestionsCloud: (theme: GameTheme) => Promise<SavedQuestionSet | null>;
-  saveQuestionBank: (bank: { id?: string; name: string; lessonGoal: string; questions: Question[]; folder?: string; description?: string }) => Promise<{ success: boolean; bank?: CloudQuestionBank; error?: string }>;
+  saveQuestionBank: (bank: {
+    id?: string;
+    name: string;
+    lessonGoal: string;
+    questions: Question[];
+    folder?: string;
+    description?: string;
+    updatedAt?: string;
+  }) => Promise<{ success: boolean; bank?: CloudQuestionBank; error?: string }>;
   listQuestionBanks: () => Promise<CloudQuestionBank[]>;
   deleteQuestionBank: (bankId: string) => Promise<boolean>;
 }
@@ -67,7 +79,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleSaveQuestions = async (
     theme: GameTheme,
     questions: Question[],
-    extras?: { lessonGoal?: string }
+    extras?: { lessonGoal?: string; updatedAt?: string; activeBankId?: string; activeBankName?: string }
   ): Promise<boolean> => {
     if (!user) return false;
     setSyncStatus('syncing');
@@ -88,7 +100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleSaveBank = async (
-    bank: { id?: string; name: string; lessonGoal: string; questions: Question[]; folder?: string; description?: string }
+    bank: { id?: string; name: string; lessonGoal: string; questions: Question[]; folder?: string; description?: string; updatedAt?: string }
   ): Promise<{ success: boolean; bank?: CloudQuestionBank; error?: string }> => {
     if (!user) return { success: false, error: 'Sign in to save sets to your Cloud Library' };
     setSyncStatus('syncing');

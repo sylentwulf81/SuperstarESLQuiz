@@ -25,12 +25,16 @@ import { MarkedPrompt } from '@/shared/components/MarkedPrompt';
 import { sounds } from '@/shared/utils/sound';
 import {
   Deck,
+  deleteLocalDeck,
+  findDecksNeedingCloudSync,
+  loadAllLocalDecks,
   loadLocalDecks,
   loadStoredFolders,
+  mergeDecksByUpdatedAt,
   newDeckId,
   persistDeck,
-  saveLocalDecks,
   saveStoredFolders,
+  waitForPendingSaves,
 } from './deckLibrary';
 
 interface MyDecksPanelProps {
@@ -38,6 +42,8 @@ interface MyDecksPanelProps {
   activeBankId?: string;
   /** Theme for persisting pre-game prepared shuffles. */
   theme?: GameTheme;
+  /** Optional built-in deck for the current theme so users can copy or reload it. */
+  builtInDeck?: QuestionBank;
   /** Whether a game board is currently active (not on Setup screen). */
   isLiveGame?: boolean;
   /** Current board question order when a game is live. */
@@ -70,6 +76,7 @@ const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
 export const MyDecksPanel = React.memo(function MyDecksPanel({
   activeBankId,
   theme,
+  builtInDeck,
   isLiveGame = false,
   liveBoardQuestions,
   isShuffleEnabled = false,
@@ -93,27 +100,47 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
 
   const cloudSave = isLoggedIn ? saveQuestionBank : undefined;
 
-  // Cloud decks first, plus any local-only decks
+  // Cloud + local (IndexedDB + localStorage) decks merged by newest updatedAt
   useEffect(() => {
-    const localDecks = loadLocalDecks();
-    if (!isLoggedIn) {
-      setMine(localDecks);
-      return;
-    }
     let cancelled = false;
-    setLoadingMine(true);
-    listQuestionBanks()
-      .then(cloudDecks => {
+    const syncMine = async () => {
+      await waitForPendingSaves();
+      const localDecks = await loadAllLocalDecks();
+      if (cancelled) return;
+
+      if (!isLoggedIn) {
+        setMine(localDecks);
+        return;
+      }
+
+      setLoadingMine(true);
+      try {
+        const cloudDecks = await listQuestionBanks();
         if (cancelled) return;
-        const cloudIds = new Set(cloudDecks.map(d => d.id));
-        setMine([...cloudDecks, ...localDecks.filter(d => !cloudIds.has(d.id))]);
-      })
-      .catch(() => {
+        const merged = mergeDecksByUpdatedAt(localDecks, cloudDecks);
+        setMine(merged);
+
+        // Silently heal cloud with any newer local-only edits
+        const toUpload = findDecksNeedingCloudSync(localDecks, cloudDecks);
+        for (const deck of toUpload) {
+          void saveQuestionBank({
+            id: deck.id,
+            name: deck.name,
+            lessonGoal: deck.lessonGoal,
+            questions: deck.questions,
+            folder: deck.folder ?? '',
+            description: deck.description ?? '',
+            updatedAt: deck.updatedAt,
+          }).catch(() => undefined);
+        }
+      } catch {
         if (!cancelled) setMine(localDecks);
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoadingMine(false);
-      });
+      }
+    };
+
+    void syncMine();
     return () => {
       cancelled = true;
     };
@@ -192,16 +219,13 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   const handleMoveToFolder = async (deckId: string, folder: string) => {
     const deck = mine.find(d => d.id === deckId);
     if (!deck || (deck.folder?.trim() || '') === folder) return;
+    sounds.playPop();
     const moved: Deck = { ...deck, folder };
     setMine(prev => prev.map(d => (d.id === deckId ? moved : d)));
-    saveLocalDecks([moved, ...loadLocalDecks().filter(d => d.id !== deckId)]);
-    sounds.playPop();
-    if (isLoggedIn) {
-      try {
-        await saveQuestionBank({ id: deck.id, name: deck.name, lessonGoal: deck.lessonGoal, questions: deck.questions, folder });
-      } catch {
-        toast.warning(`Moved “${deck.name}” on this computer only`);
-      }
+    const result = await persistDeck(moved, cloudSave);
+    setMine(prev => prev.map(d => (d.id === deckId ? result.deck : d)));
+    if (isLoggedIn && !result.savedToCloud) {
+      toast.warning(`Moved “${deck.name}” on this computer only`, { description: result.cloudError });
     }
   };
 
@@ -216,7 +240,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
 
   const handleDelete = async (deckId: string) => {
     setBusy(true);
-    saveLocalDecks(loadLocalDecks().filter(d => d.id !== deckId));
+    await deleteLocalDeck(deckId);
     if (isLoggedIn) {
       try {
         await deleteQuestionBank(deckId);
@@ -466,10 +490,16 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
           })}
         </div>
 
-        {showStarterExamples && (
+        {(showStarterExamples || builtInDeck) && (
           <section>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Examples</h4>
-            <div className={DECK_GRID}>{STARTER_QUESTION_BANKS.map(deck => renderCard(deck, false))}</div>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+              {showStarterExamples ? 'Examples' : 'Built-in Edition Deck'}
+            </h4>
+            <div className={DECK_GRID}>
+              {(showStarterExamples ? STARTER_QUESTION_BANKS : builtInDeck ? [builtInDeck] : []).map(deck =>
+                renderCard(deck, false)
+              )}
+            </div>
           </section>
         )}
       </div>
