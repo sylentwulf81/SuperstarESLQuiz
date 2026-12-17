@@ -174,6 +174,10 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
 
   // The open deck owns its size; shuffle preference is synced with localStorage
   const totalCount = blocks.length;
+  const [deckSizeInput, setDeckSizeInput] = useState<string>(() => String(blocks.length));
+  useEffect(() => {
+    setDeckSizeInput(String(totalCount));
+  }, [totalCount]);
 
   const [isShuffleEnabled, setIsShuffleEnabled] = useState<boolean>(() => {
     try {
@@ -318,6 +322,22 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     hasUnsavedEditorChangesRef.current = true;
     setEditorEditVersion(v => v + 1);
   }, [blocks, selectedBlockId, flushSave, sanitizeQuestion, onReorderBlocks, onResizeBlocks]);
+
+  const commitDeckSizeInput = useCallback(() => {
+    const val = parseInt(deckSizeInput, 10);
+    if (Number.isNaN(val)) {
+      setDeckSizeInput(String(totalCount));
+      return;
+    }
+    const clamped = Math.max(10, Math.min(60, val));
+    if (clamped === totalCount) {
+      setDeckSizeInput(String(totalCount));
+      return;
+    }
+    handleTotalCountChange(clamped);
+    // Reset display if handleTotalCountChange rejected shrinking past written blocks
+    setDeckSizeInput(String(totalCount));
+  }, [deckSizeInput, totalCount, handleTotalCountChange]);
 
   // Push updates with 350ms debounce (side effects kept outside React state updater)
   const updateDraftQuestion = useCallback((updater: (prev: GameQuestion) => GameQuestion) => {
@@ -1774,11 +1794,14 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                       type="number"
                       min={10}
                       max={60}
-                      value={totalCount}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value, 10);
-                        if (!isNaN(val)) {
-                          handleTotalCountChange(val);
+                      value={deckSizeInput}
+                      onChange={(e) => setDeckSizeInput(e.target.value)}
+                      onBlur={commitDeckSizeInput}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitDeckSizeInput();
+                          (e.currentTarget as HTMLInputElement).blur();
                         }
                       }}
                       className="w-11 h-6 bg-black/60 border border-white/20 rounded-lg text-center text-xs text-yellow-300 focus:outline-none focus:ring-1 focus:ring-amber-400"

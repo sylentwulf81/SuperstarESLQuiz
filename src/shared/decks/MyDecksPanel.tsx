@@ -621,8 +621,16 @@ function NewDeckDialog({
     count: 20,
     type: 'open_trivia',
   });
+  const [countInput, setCountInput] = useState('20');
   const [nameError, setNameError] = useState(false);
   const set = (patch: Partial<NewDeckValues>) => setValues(prev => ({ ...prev, ...patch }));
+  const commitCount = (raw: string): number => {
+    const parsed = parseInt(raw, 10);
+    const clamped = Number.isNaN(parsed) ? 10 : Math.max(10, Math.min(60, parsed));
+    set({ count: clamped });
+    setCountInput(String(clamped));
+    return clamped;
+  };
 
   return (
     <DialogShell title="New Question Set" onCancel={onCancel}>
@@ -635,7 +643,8 @@ function NewDeckDialog({
             setNameError(true);
             return;
           }
-          onCreate({ ...values, name, lessonGoal: values.lessonGoal.trim(), description: values.description.trim() });
+          const count = commitCount(countInput);
+          onCreate({ ...values, count, name, lessonGoal: values.lessonGoal.trim(), description: values.description.trim() });
         }}
       >
         <div>
@@ -674,8 +683,9 @@ function NewDeckDialog({
               type="number"
               min={10}
               max={60}
-              value={values.count}
-              onChange={e => set({ count: Math.max(10, Math.min(60, Number(e.target.value) || 10)) })}
+              value={countInput}
+              onChange={e => setCountInput(e.target.value)}
+              onBlur={() => commitCount(countInput)}
               className={FIELD}
             />
           </div>
