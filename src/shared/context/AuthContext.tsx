@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, loginWithGoogle, loginAnonymouslyUser, logoutUser, saveQuestionsToFirestore, loadQuestionsFromFirestore, saveQuestionBankToFirestore, listQuestionBanksFromFirestore, deleteQuestionBankFromFirestore, SavedQuestionSet, CloudQuestionBank } from '@/shared/utils/firebase';
 import { Question, GameTheme } from '@/shared/types';
@@ -39,15 +39,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
+  const userRef = useRef<User | null>(user);
+  userRef.current = user;
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      userRef.current = currentUser;
       setUser(currentUser);
       setLoading(false);
     });
     return () => unsubscribe();
   }, []);
 
-  const handleLoginGoogle = async () => {
+  const handleLoginGoogle = useCallback(async () => {
     try {
       setSyncStatus('syncing');
       await loginWithGoogle();
@@ -56,17 +60,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error('Login error:', err);
       setSyncStatus('error');
     }
-  };
+  }, []);
 
-  const handleLoginGuest = async () => {
+  const handleLoginGuest = useCallback(async () => {
     try {
       await loginAnonymouslyUser();
     } catch (err) {
       console.error('Guest login error:', err);
     }
-  };
+  }, []);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     try {
       await logoutUser();
       setSyncStatus('idle');
@@ -74,63 +78,72 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       console.error('Logout error:', err);
     }
-  };
+  }, []);
 
-  const handleSaveQuestions = async (
+  const handleSaveQuestions = useCallback(async (
     theme: GameTheme,
     questions: Question[],
     extras?: { lessonGoal?: string; updatedAt?: string; activeBankId?: string; activeBankName?: string }
   ): Promise<boolean> => {
-    if (!user) return false;
+    const currentUser = userRef.current;
+    if (!currentUser) return false;
     setSyncStatus('syncing');
     try {
-      const success = await saveQuestionsToFirestore(user.uid, theme, questions, extras);
+      const success = await saveQuestionsToFirestore(currentUser.uid, theme, questions, extras);
       if (success) {
         setSyncStatus('synced');
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         return true;
-      } else {
-        setSyncStatus('error');
-        return false;
       }
+      setSyncStatus('error');
+      return false;
     } catch {
       setSyncStatus('error');
       return false;
     }
-  };
+  }, []);
 
-  const handleSaveBank = async (
+  const handleSaveBank = useCallback(async (
     bank: { id?: string; name: string; lessonGoal: string; questions: Question[]; folder?: string; description?: string; updatedAt?: string }
   ): Promise<{ success: boolean; bank?: CloudQuestionBank; error?: string }> => {
-    if (!user) return { success: false, error: 'Sign in to save sets to your Cloud Library' };
-    setSyncStatus('syncing');
-    const { saved, error } = await saveQuestionBankToFirestore(user.uid, bank);
-    if (saved) {
-      setSyncStatus('synced');
-      setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-      return { success: true, bank: saved };
-    }
-    setSyncStatus('error');
-    return { success: false, error: error || 'Could not save question bank' };
-  };
-
-  const handleListBanks = async (): Promise<CloudQuestionBank[]> => {
-    if (!user) return [];
-    return listQuestionBanksFromFirestore(user.uid);
-  };
-
-  const handleDeleteBank = async (bankId: string): Promise<boolean> => {
-    if (!user) return false;
-    const success = await deleteQuestionBankFromFirestore(user.uid, bankId);
-    if (!success) setSyncStatus('error');
-    return success;
-  };
-
-  const handleLoadQuestions = async (theme: GameTheme): Promise<SavedQuestionSet | null> => {
-    if (!user) return null;
+    const currentUser = userRef.current;
+    if (!currentUser) return { success: false, error: 'Sign in to save sets to your Cloud Library' };
     setSyncStatus('syncing');
     try {
-      const deck = await loadQuestionsFromFirestore(user.uid, theme);
+      const { saved, error } = await saveQuestionBankToFirestore(currentUser.uid, bank);
+      if (saved) {
+        setSyncStatus('synced');
+        setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        return { success: true, bank: saved };
+      }
+      setSyncStatus('error');
+      return { success: false, error: error || 'Could not save question bank' };
+    } catch (err: any) {
+      setSyncStatus('error');
+      return { success: false, error: err?.message || 'Could not save question bank' };
+    }
+  }, []);
+
+  const handleListBanks = useCallback(async (): Promise<CloudQuestionBank[]> => {
+    const currentUser = userRef.current;
+    if (!currentUser) return [];
+    return listQuestionBanksFromFirestore(currentUser.uid);
+  }, []);
+
+  const handleDeleteBank = useCallback(async (bankId: string): Promise<boolean> => {
+    const currentUser = userRef.current;
+    if (!currentUser) return false;
+    const success = await deleteQuestionBankFromFirestore(currentUser.uid, bankId);
+    if (!success) setSyncStatus('error');
+    return success;
+  }, []);
+
+  const handleLoadQuestions = useCallback(async (theme: GameTheme): Promise<SavedQuestionSet | null> => {
+    const currentUser = userRef.current;
+    if (!currentUser) return null;
+    setSyncStatus('syncing');
+    try {
+      const deck = await loadQuestionsFromFirestore(currentUser.uid, theme);
       if (deck) {
         setSyncStatus('synced');
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -142,29 +155,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSyncStatus('error');
       return null;
     }
-  };
+  }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        isLoggedIn: !!user && !user.isAnonymous,
-        syncStatus,
-        lastSyncedAt,
-        loginWithGoogle: handleLoginGoogle,
-        loginAsGuest: handleLoginGuest,
-        logout: handleLogout,
-        saveQuestionsCloud: handleSaveQuestions,
-        loadQuestionsCloud: handleLoadQuestions,
-        saveQuestionBank: handleSaveBank,
-        listQuestionBanks: handleListBanks,
-        deleteQuestionBank: handleDeleteBank,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const isLoggedIn = Boolean(user && !user.isAnonymous);
+
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      loading,
+      isLoggedIn,
+      syncStatus,
+      lastSyncedAt,
+      loginWithGoogle: handleLoginGoogle,
+      loginAsGuest: handleLoginGuest,
+      logout: handleLogout,
+      saveQuestionsCloud: handleSaveQuestions,
+      loadQuestionsCloud: handleLoadQuestions,
+      saveQuestionBank: handleSaveBank,
+      listQuestionBanks: handleListBanks,
+      deleteQuestionBank: handleDeleteBank,
+    }),
+    [
+      user,
+      loading,
+      isLoggedIn,
+      syncStatus,
+      lastSyncedAt,
+      handleLoginGoogle,
+      handleLoginGuest,
+      handleLogout,
+      handleSaveQuestions,
+      handleLoadQuestions,
+      handleSaveBank,
+      handleListBanks,
+      handleDeleteBank,
+    ]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export function useAuth() {

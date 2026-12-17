@@ -167,8 +167,12 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   // Save a deck and report the outcome; returns the saved deck or null
   const saveDeck = async (deck: Deck, successMessage?: string): Promise<Deck | null> => {
     setBusy(true);
-    const result = await persistDeck(deck, cloudSave);
-    setBusy(false);
+    let result;
+    try {
+      result = await persistDeck(deck, cloudSave);
+    } finally {
+      setBusy(false);
+    }
     if (!result.savedLocally && !result.savedToCloud) {
       toast.error(`Could not save “${deck.name}”`, {
         description: isLoggedIn
@@ -240,17 +244,20 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
 
   const handleDelete = async (deckId: string) => {
     setBusy(true);
-    await deleteLocalDeck(deckId);
-    if (isLoggedIn) {
-      try {
-        await deleteQuestionBank(deckId);
-      } catch {}
+    try {
+      await deleteLocalDeck(deckId);
+      if (isLoggedIn) {
+        try {
+          await deleteQuestionBank(deckId);
+        } catch {}
+      }
+      setArmed(null);
+      if (activeBankId === deckId) onActiveDeckRemoved?.();
+      setMine(prev => prev.filter(d => d.id !== deckId));
+      toast.info('Deck deleted');
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
-    setArmed(null);
-    if (activeBankId === deckId) onActiveDeckRemoved?.();
-    setMine(prev => prev.filter(d => d.id !== deckId));
-    toast.info('Deck deleted');
   };
 
   // Older builds padded short decks with built-in questions; remove them from the saved deck

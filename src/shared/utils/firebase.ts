@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
   doc,
   setDoc,
   getDoc,
@@ -54,11 +55,38 @@ googleProvider.setCustomParameters({
   prompt: 'select_account'
 });
 
-// Initialize Firestore with configured database ID
-export const db = getFirestore(
-  app,
-  firebaseConfig.firestoreDatabaseId || '(default)'
-);
+// Initialize Firestore with configured database ID & auto-detected long-polling fallback
+const firestoreDbId = firebaseConfig.firestoreDatabaseId || '(default)';
+export const db = (() => {
+  try {
+    return initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, firestoreDbId);
+  } catch {
+    return getFirestore(app, firestoreDbId);
+  }
+})();
+
+const FIRESTORE_TIMEOUT_MS = 8_000;
+
+function withTimeout<T>(promise: Promise<T>, label: string, ms = FIRESTORE_TIMEOUT_MS): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return Promise.reject(new Error(`${label}: browser is offline.`));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s.`));
+    }, ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 // Connection test on boot as required by guidelines
 export async function testConnection(): Promise<boolean> {
@@ -157,20 +185,23 @@ export async function saveQuestionsToFirestore(
       return false;
     }
     const deckRef = doc(db, 'users', userId, 'questionSets', theme);
-    await setDoc(
-      deckRef,
-      {
-        id: theme,
-        userId: userId,
-        title: THEME_UI[(theme as GameTheme)]?.firebaseTitle || `${theme} Custom Questions`,
-        theme,
-        questionsData,
-        updatedAt: extras?.updatedAt || new Date().toISOString(),
-        ...(extras?.lessonGoal !== undefined ? { lessonGoal: extras.lessonGoal } : {}),
-        ...(extras?.activeBankId !== undefined ? { activeBankId: extras.activeBankId } : {}),
-        ...(extras?.activeBankName !== undefined ? { activeBankName: extras.activeBankName } : {}),
-      },
-      { merge: true }
+    await withTimeout(
+      setDoc(
+        deckRef,
+        {
+          id: theme,
+          userId: userId,
+          title: THEME_UI[(theme as GameTheme)]?.firebaseTitle || `${theme} Custom Questions`,
+          theme,
+          questionsData,
+          updatedAt: extras?.updatedAt || new Date().toISOString(),
+          ...(extras?.lessonGoal !== undefined ? { lessonGoal: extras.lessonGoal } : {}),
+          ...(extras?.activeBankId !== undefined ? { activeBankId: extras.activeBankId } : {}),
+          ...(extras?.activeBankName !== undefined ? { activeBankName: extras.activeBankName } : {}),
+        },
+        { merge: true }
+      ),
+      'Saving questions to Firestore'
     );
     return true;
   } catch (err) {
@@ -189,7 +220,7 @@ export async function loadQuestionsFromFirestore(
   if (!userId) return null;
   try {
     const deckRef = doc(db, 'users', userId, 'questionSets', theme);
-    const snap = await getDoc(deckRef);
+    const snap = await withTimeout(getDoc(deckRef), 'Loading questions from Firestore');
     if (snap.exists()) {
       const data = snap.data();
       if (data.questionsData) {
@@ -265,23 +296,26 @@ export async function saveQuestionBankToFirestore(
   }
 
   try {
-    await setDoc(
-      doc(db, 'users', userId, 'questionSets', id),
-      {
-        id,
-        userId,
-        kind: 'library',
-        name: saved.name,
-        title: saved.name,
-        theme: 'universal',
-        lessonGoal: saved.lessonGoal,
-        questionsData,
-        updatedAt: saved.updatedAt,
-        // Only written when given, so saving a deck's questions keeps its folder
-        ...(bank.folder !== undefined ? { folder: bank.folder } : {}),
-        ...(bank.description !== undefined ? { description: bank.description } : {}),
-      },
-      { merge: true }
+    await withTimeout(
+      setDoc(
+        doc(db, 'users', userId, 'questionSets', id),
+        {
+          id,
+          userId,
+          kind: 'library',
+          name: saved.name,
+          title: saved.name,
+          theme: 'universal',
+          lessonGoal: saved.lessonGoal,
+          questionsData,
+          updatedAt: saved.updatedAt,
+          // Only written when given, so saving a deck's questions keeps its folder
+          ...(bank.folder !== undefined ? { folder: bank.folder } : {}),
+          ...(bank.description !== undefined ? { description: bank.description } : {}),
+        },
+        { merge: true }
+      ),
+      'Saving question deck to Firestore'
     );
     return { saved };
   } catch (err: any) {
@@ -296,7 +330,10 @@ export async function saveQuestionBankToFirestore(
 export async function listQuestionBanksFromFirestore(userId: string): Promise<CloudQuestionBank[]> {
   if (!userId) return [];
   try {
-    const snap = await getDocs(collection(db, 'users', userId, 'questionSets'));
+    const snap = await withTimeout(
+      getDocs(collection(db, 'users', userId, 'questionSets')),
+      'Listing question decks from Firestore'
+    );
     const banks: CloudQuestionBank[] = [];
     snap.forEach(item => {
       const data = item.data();
@@ -329,7 +366,10 @@ export async function listQuestionBanksFromFirestore(userId: string): Promise<Cl
 export async function deleteQuestionBankFromFirestore(userId: string, bankId: string): Promise<boolean> {
   if (!userId || !bankId) return false;
   try {
-    await deleteDoc(doc(db, 'users', userId, 'questionSets', bankId));
+    await withTimeout(
+      deleteDoc(doc(db, 'users', userId, 'questionSets', bankId)),
+      'Deleting question deck from Firestore'
+    );
     return true;
   } catch (err) {
     console.error('Failed to delete question bank:', err);

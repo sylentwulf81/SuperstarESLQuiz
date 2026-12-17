@@ -225,6 +225,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   const viewRef = useRef<'decks' | 'editor'>(view);
   viewRef.current = view;
   const hasUnsavedEditorChangesRef = useRef<boolean>(false);
+  const lastSavedEditVersionRef = useRef<number>(0);
+  const saveAttemptIdRef = useRef<number>(0);
   const isLeavingRef = useRef<boolean>(false);
   const cloudWarnedRef = useRef<boolean>(false);
   const onUpdateBlockQuestionRef = useRef(onUpdateBlockQuestion);
@@ -315,32 +317,29 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     setEditorEditVersion(v => v + 1);
   }, [blocks, selectedBlockId, flushSave, sanitizeQuestion, onReorderBlocks, onResizeBlocks]);
 
-  // Push updates with 350ms debounce
+  // Push updates with 350ms debounce (side effects kept outside React state updater)
   const updateDraftQuestion = useCallback((updater: (prev: GameQuestion) => GameQuestion) => {
+    const updated = updater(editingQuestionRef.current);
+    editingQuestionRef.current = updated;
+    setEditingQuestion(updated);
+    isDirtyRef.current = true;
     hasUnsavedEditorChangesRef.current = true;
+    setSaveStatus('saving');
     setEditorEditVersion(v => v + 1);
-    setEditingQuestion((prev) => {
-      const updated = updater(prev);
-      editingQuestionRef.current = updated;
-      isDirtyRef.current = true;
-      setSaveStatus('saving');
 
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-      debounceTimerRef.current = setTimeout(() => {
-        const sanitized = sanitizeQuestion(updated);
-        const targetBlockId = activeBlockIdRef.current;
-        latestBlocksRef.current = latestBlocksRef.current.map(b =>
-          b.id === targetBlockId ? { ...b, question: sanitized } : b
-        );
-        onUpdateBlockQuestion(targetBlockId, sanitized);
-        isDirtyRef.current = false;
-        setSaveStatus('saved');
-      }, 350);
-
-      return updated;
-    });
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      const sanitized = sanitizeQuestion(editingQuestionRef.current);
+      const targetBlockId = activeBlockIdRef.current;
+      latestBlocksRef.current = latestBlocksRef.current.map(b =>
+        b.id === targetBlockId ? { ...b, question: sanitized } : b
+      );
+      onUpdateBlockQuestion(targetBlockId, sanitized);
+      isDirtyRef.current = false;
+      setSaveStatus('saved');
+    }, 350);
   }, [onUpdateBlockQuestion, sanitizeQuestion]);
 
   // Flush unsaved draft & deck edits on unmount or browser tab close/reload
@@ -568,37 +567,66 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   }, [sanitizeQuestion]);
 
   const saveEditingDeck = useCallback(async (deck: Deck, questions: GameQuestion[]): Promise<boolean> => {
+    const attemptId = ++saveAttemptIdRef.current;
     setDeckSaveState('saving');
-    const result = await persistDeck({ ...deck, questions }, isLoggedIn ? saveQuestionBank : undefined);
-    if (!result.savedLocally && !result.savedToCloud) {
+    try {
+      const result = await persistDeck({ ...deck, questions }, isLoggedIn ? saveQuestionBank : undefined);
+      if (attemptId !== saveAttemptIdRef.current) {
+        return result.savedLocally || result.savedToCloud;
+      }
+      if (!result.savedLocally && !result.savedToCloud) {
+        setDeckSaveState('error');
+        toast.error(`Could not save “${deck.name}”`, {
+          description: result.cloudError || 'Browser storage is full (large question images use it up). Sign in to save to the cloud.',
+        });
+        return false;
+      }
+      if (isLoggedIn && !result.savedToCloud) {
+        setDeckSaveState('local_only');
+        if (!cloudWarnedRef.current) {
+          cloudWarnedRef.current = true;
+          toast.warning(`Saved “${deck.name}” on this device only`, {
+            description: result.cloudError || 'Could not reach Firestore right now.',
+          });
+        }
+        return true;
+      }
+      cloudWarnedRef.current = false;
+      hasUnsavedEditorChangesRef.current = false;
+      setDeckSaveState('saved');
+      return true;
+    } catch {
+      if (attemptId !== saveAttemptIdRef.current) return false;
       setDeckSaveState('error');
       toast.error(`Could not save “${deck.name}”`, {
-        description: result.cloudError || 'Browser storage is full (large question images use it up). Sign in to save to the cloud.',
+        description: 'Unexpected error while saving this deck.',
       });
       return false;
     }
-    if (isLoggedIn && !result.savedToCloud) {
-      setDeckSaveState('local_only');
-      if (!cloudWarnedRef.current) {
-        cloudWarnedRef.current = true;
-        toast.warning(`Saved “${deck.name}” on this device only`, {
-          description: result.cloudError || 'Could not reach Firestore right now.',
-        });
-      }
-      return true;
-    }
-    cloudWarnedRef.current = false;
-    hasUnsavedEditorChangesRef.current = false;
-    setDeckSaveState('saved');
-    return true;
   }, [isLoggedIn, saveQuestionBank]);
 
-  // Autosave the open deck shortly after its questions or details are edited
+  const saveEditingDeckRef = useRef(saveEditingDeck);
+  saveEditingDeckRef.current = saveEditingDeck;
+  const currentQuestionsRef = useRef(currentQuestions);
+  currentQuestionsRef.current = currentQuestions;
+
+  // Autosave the open deck 800ms after the latest edit (never re-triggers on save completion)
   useEffect(() => {
-    if (view !== 'editor' || !editingDeck || editorEditVersion === 0) return;
+    if (
+      view !== 'editor' ||
+      !editingDeckRef.current ||
+      editorEditVersion === 0 ||
+      editorEditVersion <= lastSavedEditVersionRef.current
+    ) {
+      return;
+    }
+    const targetVersion = editorEditVersion;
     autosaveTimerRef.current = setTimeout(() => {
       autosaveTimerRef.current = null;
-      void saveEditingDeck(editingDeck, currentQuestions());
+      const deckToSave = editingDeckRef.current;
+      if (!deckToSave) return;
+      lastSavedEditVersionRef.current = targetVersion;
+      void saveEditingDeckRef.current(deckToSave, currentQuestionsRef.current());
     }, 800);
     return () => {
       if (autosaveTimerRef.current) {
@@ -606,7 +634,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
         autosaveTimerRef.current = null;
       }
     };
-  }, [blocks, editingDeck, editorEditVersion, view, saveEditingDeck, currentQuestions]);
+  }, [view, editorEditVersion]);
 
   const handleLoadDeck = (deck: QuestionBank) => {
     flushSave();
@@ -631,6 +659,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     }));
     cloudWarnedRef.current = false;
     hasUnsavedEditorChangesRef.current = false;
+    lastSavedEditVersionRef.current = 0;
     setEditorEditVersion(0);
     setEditingDeck(deck);
     editingDeckRef.current = deck;
@@ -644,7 +673,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     setEditingDeck(prev => (prev ? { ...prev, ...patch } : prev));
   };
 
-  // Leaving the editor flushes & awaits saving first; blank prompts still confirm before leaving
+  // Leaving the editor flushes & awaits saving if needed; blank prompts still confirm before leaving
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
   const guardLeave = async (leave: () => void) => {
     if (isLeavingRef.current) return;
@@ -656,13 +685,18 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
         autosaveTimerRef.current = null;
       }
       sounds.playClick();
-      if (view === 'editor' && editingDeckRef.current) {
+      if (
+        view === 'editor' &&
+        editingDeckRef.current &&
+        (hasUnsavedEditorChangesRef.current || deckSaveState !== 'saved')
+      ) {
+        lastSavedEditVersionRef.current = editorEditVersion;
         await saveEditingDeck(editingDeckRef.current, currentQuestions());
-        if (blankPromptBlockIds.length > 0) {
-          setIsMoreMenuOpen(false);
-          setPendingLeave(() => leave);
-          return;
-        }
+      }
+      if (view === 'editor' && editingDeckRef.current && blankPromptBlockIds.length > 0) {
+        setIsMoreMenuOpen(false);
+        setPendingLeave(() => leave);
+        return;
       }
       leave();
     } finally {
@@ -679,6 +713,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       setEditingDeck(null);
       editingDeckRef.current = null;
       hasUnsavedEditorChangesRef.current = false;
+      lastSavedEditVersionRef.current = 0;
       setEditorEditVersion(0);
     });
   };

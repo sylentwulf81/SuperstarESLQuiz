@@ -149,6 +149,29 @@ describe('persistDeck', () => {
     const inMemory = loadLocalDecks().find(d => d.id === 'deck_quota');
     expect((inMemory?.questions[0] as OpenTriviaQuestion).title).toBe('Survived Quota');
   });
+
+  it('resolves cleanly when cloudSave rejects and does not block subsequent saves for the same deck', async () => {
+    const failingCloud = vi.fn().mockRejectedValueOnce(new Error('Saving timed out after 8s.'));
+    const failedResult = await persistDeck(
+      makeDeck({ id: 'deck_timeout', questions: [makeQuestion(0, { title: 'Offline Edit 1' })] }),
+      failingCloud
+    );
+
+    expect(failedResult.savedLocally).toBe(true);
+    expect(failedResult.savedToCloud).toBe(false);
+    expect(failedResult.cloudError).toBe('Could not reach the cloud library.');
+
+    const recoveringCloud = vi.fn().mockResolvedValueOnce({ success: true });
+    const nextResult = await persistDeck(
+      makeDeck({ id: 'deck_timeout', questions: [makeQuestion(0, { title: 'Recovered Edit 2' })] }),
+      recoveringCloud
+    );
+
+    expect(nextResult.savedLocally).toBe(true);
+    expect(nextResult.savedToCloud).toBe(true);
+    const stored = loadLocalDecks().find(d => d.id === 'deck_timeout');
+    expect((stored?.questions[0] as OpenTriviaQuestion).title).toBe('Recovered Edit 2');
+  });
 });
 
 describe('mergeDecksByUpdatedAt, findDecksNeedingCloudSync, and shouldApplyCloudWorkingDeck', () => {
