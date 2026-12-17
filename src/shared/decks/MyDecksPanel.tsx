@@ -120,10 +120,11 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         const merged = mergeDecksByUpdatedAt(localDecks, cloudDecks);
         setMine(merged);
 
-        // Silently heal cloud with any newer local-only edits
+        // Silently heal cloud with any newer local-only edits (sequential; stop on error)
         const toUpload = findDecksNeedingCloudSync(localDecks, cloudDecks);
         for (const deck of toUpload) {
-          void saveQuestionBank({
+          if (cancelled) break;
+          const res = await saveQuestionBank({
             id: deck.id,
             name: deck.name,
             lessonGoal: deck.lessonGoal,
@@ -131,7 +132,8 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
             folder: deck.folder ?? '',
             description: deck.description ?? '',
             updatedAt: deck.updatedAt,
-          }).catch(() => undefined);
+          }).catch(() => ({ success: false }));
+          if (!res.success) break;
         }
       } catch {
         if (!cancelled) setMine(localDecks);

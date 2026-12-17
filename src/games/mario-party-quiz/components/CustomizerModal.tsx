@@ -610,7 +610,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   const currentQuestionsRef = useRef(currentQuestions);
   currentQuestionsRef.current = currentQuestions;
 
-  // Autosave the open deck 800ms after the latest edit (never re-triggers on save completion)
+  // Autosave the open deck 2s after the latest edit (never re-triggers on save completion)
   useEffect(() => {
     if (
       view !== 'editor' ||
@@ -627,7 +627,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       if (!deckToSave) return;
       lastSavedEditVersionRef.current = targetVersion;
       void saveEditingDeckRef.current(deckToSave, currentQuestionsRef.current());
-    }, 800);
+    }, 2000);
     return () => {
       if (autosaveTimerRef.current) {
         clearTimeout(autosaveTimerRef.current);

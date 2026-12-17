@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BlockState, GameQuestion, GameTheme, QuestionType } from '@/shared/types';
 import { useAuth } from '@/shared/context/AuthContext';
+import { resetCloudWriteCooldown } from '@/shared/utils/firebase';
 import {
   createGameBlocks,
   getSavedWorkingDeck,
@@ -121,6 +122,8 @@ export function useUniversalDeck({
   isLiveGameRef.current = isLiveGame;
 
   const cloudSyncRevRef = useRef(0);
+  const prevStudioOpenRef = useRef(isStudioOpen);
+  const hasStudioEditedRef = useRef(false);
 
   const syncToCloudSerialized = useCallback(
     async (
@@ -240,10 +243,11 @@ export function useUniversalDeck({
 
         mergedDecks = mergeDecksByUpdatedAt(localDecks, cloudDecks);
 
-        // Background-sync any local library decks missing or newer than cloud
+        // Background-sync any local library decks missing or newer than cloud (sequential; stop on error)
         const unsynced = findDecksNeedingCloudSync(localDecks, cloudDecks);
         for (const deck of unsynced) {
-          void saveQuestionBank({
+          if (cancelled) break;
+          const res = await saveQuestionBank({
             id: deck.id,
             name: deck.name,
             lessonGoal: deck.lessonGoal,
@@ -251,7 +255,8 @@ export function useUniversalDeck({
             folder: deck.folder ?? '',
             description: deck.description ?? '',
             updatedAt: deck.updatedAt,
-          }).catch(() => undefined);
+          }).catch(() => ({ success: false }));
+          if (!res.success) break;
         }
 
         if (cloudWorking && cloudWorking.questions.length > 0) {
@@ -362,10 +367,32 @@ export function useUniversalDeck({
       );
       blocksRef.current = nextBlocks;
       onUpdateBlock(blockId, sanitized);
-      void persistWorkingDeck(nextBlocks.map(b => b.question));
+      if (isStudioOpenRef.current) {
+        hasStudioEditedRef.current = true;
+      }
+      void persistWorkingDeck(nextBlocks.map(b => b.question), {
+        skipCloud: isStudioOpenRef.current,
+      });
     },
     [theme, onUpdateBlock, persistWorkingDeck]
   );
+
+  // Sync the working deck once to Firestore when closing Question Studio after edits
+  useEffect(() => {
+    const wasOpen = prevStudioOpenRef.current;
+    prevStudioOpenRef.current = isStudioOpen;
+    if (wasOpen && !isStudioOpen && hasStudioEditedRef.current) {
+      hasStudioEditedRef.current = false;
+      if (isLoggedIn && user) {
+        void syncToCloudSerialized(workingQuestionsRef.current, {
+          lessonGoal: lessonGoalRef.current,
+          updatedAt: workingUpdatedAtRef.current || new Date().toISOString(),
+          activeBankId: activeBankIdRef.current,
+          activeBankName: activeBankNameRef.current,
+        });
+      }
+    }
+  }, [isStudioOpen, isLoggedIn, user, syncToCloudSerialized]);
 
   const handleReorderBlocks = useCallback(
     (newBlocks: BlockState[]) => {
@@ -486,6 +513,7 @@ export function useUniversalDeck({
       showToast('ℹ️ Sign in with Google to sync questions to the cloud.');
       return false;
     }
+    resetCloudWriteCooldown();
     const questions = workingQuestionsRef.current;
     const updatedAt = workingUpdatedAtRef.current || new Date().toISOString();
     const prepared = await prepareQuestionsForStorage(questions);

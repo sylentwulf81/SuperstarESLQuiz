@@ -66,6 +66,36 @@ export const db = (() => {
 })();
 
 const FIRESTORE_TIMEOUT_MS = 8_000;
+const CLOUD_WRITE_COOLDOWN_MS = 5 * 60 * 1000;
+
+let cloudWritesPausedUntil = 0;
+let cloudPauseMessage = '';
+
+function isQuotaOrTimeoutError(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (code === 'resource-exhausted') return true;
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /resource-exhausted|quota|timed out|offline/i.test(msg);
+}
+
+function tripCloudWriteBreaker(err: unknown): void {
+  const code = (err as { code?: unknown } | null)?.code;
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  cloudWritesPausedUntil = Date.now() + CLOUD_WRITE_COOLDOWN_MS;
+  cloudPauseMessage =
+    code === 'resource-exhausted' || /resource-exhausted|quota/i.test(msg)
+      ? 'Cloud daily write quota reached — saved on this device. Cloud sync will resume automatically after the daily reset.'
+      : 'Cloud sync temporarily unreachable — saved on this device.';
+}
+
+export function isCloudWritePaused(): boolean {
+  return Date.now() < cloudWritesPausedUntil;
+}
+
+export function resetCloudWriteCooldown(): void {
+  cloudWritesPausedUntil = 0;
+  cloudPauseMessage = '';
+}
 
 function withTimeout<T>(promise: Promise<T>, label: string, ms = FIRESTORE_TIMEOUT_MS): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -175,6 +205,7 @@ export async function saveQuestionsToFirestore(
   extras?: { lessonGoal?: string; updatedAt?: string; activeBankId?: string; activeBankName?: string }
 ): Promise<boolean> {
   if (!userId) return false;
+  if (isCloudWritePaused()) return false;
   try {
     const questionsData = JSON.stringify(questions);
     const approximateBytes = new Blob([questionsData]).size;
@@ -205,6 +236,9 @@ export async function saveQuestionsToFirestore(
     );
     return true;
   } catch (err) {
+    if (isQuotaOrTimeoutError(err)) {
+      tripCloudWriteBreaker(err);
+    }
     console.error('Failed to save questions to Firestore:', err);
     return false;
   }
@@ -268,6 +302,9 @@ export async function saveQuestionBankToFirestore(
   if (!userId) {
     return { saved: null, error: 'User is not signed in' };
   }
+  if (isCloudWritePaused()) {
+    return { saved: null, error: cloudPauseMessage };
+  }
   const name = bank.name.trim().slice(0, 40);
   if (!name) {
     return { saved: null, error: 'Set name cannot be empty' };
@@ -320,6 +357,13 @@ export async function saveQuestionBankToFirestore(
     return { saved };
   } catch (err: any) {
     console.error('Failed to save question bank:', err);
+    if (isQuotaOrTimeoutError(err)) {
+      tripCloudWriteBreaker(err);
+      return {
+        saved: null,
+        error: cloudPauseMessage,
+      };
+    }
     return {
       saved: null,
       error: err?.message || 'Could not save question bank to Firestore.',
