@@ -1,15 +1,37 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
-import { auth, loginWithGoogle, loginAnonymouslyUser, logoutUser, saveQuestionsToFirestore, loadQuestionsFromFirestore, saveQuestionBankToFirestore, listQuestionBanksFromFirestore, deleteQuestionBankFromFirestore, SavedQuestionSet, CloudQuestionBank } from '@/shared/utils/firebase';
+import {
+  auth,
+  consumeGoogleRedirectToken,
+  loginWithGoogle,
+  loginAnonymouslyUser,
+  logoutUser,
+} from '@/shared/utils/firebase';
+import {
+  type SavedQuestionSet,
+  type CloudQuestionBank,
+  deleteQuestionBankFromDrive,
+  getDriveFolderUrl,
+  hasValidDriveToken,
+  listQuestionBanksFromDrive,
+  loadQuestionsFromDrive,
+  onDriveAuthExpired,
+  saveQuestionBankToDrive,
+  saveQuestionsToDrive,
+  trySilentDriveTokenRefresh,
+} from '@/shared/utils/googleDrive';
 import { Question, GameTheme } from '@/shared/types';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   isLoggedIn: boolean;
+  driveConnected: boolean;
+  driveFolderUrl: string | null;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
   lastSyncedAt: string | null;
   loginWithGoogle: () => Promise<void>;
+  reconnectDrive: () => Promise<boolean>;
   loginAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
   saveQuestionsCloud: (
@@ -36,6 +58,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveFolderUrl, setDriveFolderUrl] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
@@ -43,22 +67,84 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   userRef.current = user;
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    void consumeGoogleRedirectToken().then(() => {
+      const current = userRef.current;
+      if (current && !current.isAnonymous && hasValidDriveToken(current.email)) {
+        setDriveConnected(true);
+        setDriveFolderUrl(getDriveFolderUrl(current.uid));
+      }
+    });
+
+    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       userRef.current = currentUser;
       setUser(currentUser);
       setLoading(false);
+
+      if (!currentUser || currentUser.isAnonymous) {
+        setDriveConnected(false);
+        setDriveFolderUrl(null);
+        return;
+      }
+
+      setDriveFolderUrl(getDriveFolderUrl(currentUser.uid));
+      if (hasValidDriveToken(currentUser.email)) {
+        setDriveConnected(true);
+      } else {
+        setDriveConnected(false);
+        void trySilentDriveTokenRefresh(currentUser.email).then((token) => {
+          if (userRef.current?.uid === currentUser.uid && token) {
+            setDriveConnected(true);
+            setDriveFolderUrl(getDriveFolderUrl(currentUser.uid));
+          }
+        });
+      }
     });
-    return () => unsubscribe();
+
+    const unsubDriveExpired = onDriveAuthExpired(() => {
+      setDriveConnected(false);
+    });
+
+    return () => {
+      unsubAuth();
+      unsubDriveExpired();
+    };
   }, []);
 
   const handleLoginGoogle = useCallback(async () => {
     try {
       setSyncStatus('syncing');
-      await loginWithGoogle();
-      setSyncStatus('synced');
+      const signedInUser = await loginWithGoogle();
+      const target = signedInUser || userRef.current;
+      if (target && !target.isAnonymous) {
+        const connected = hasValidDriveToken(target.email);
+        setDriveConnected(connected);
+        setDriveFolderUrl(getDriveFolderUrl(target.uid));
+        setSyncStatus(connected ? 'synced' : 'idle');
+      } else {
+        setSyncStatus('idle');
+      }
     } catch (err) {
       console.error('Login error:', err);
       setSyncStatus('error');
+    }
+  }, []);
+
+  const handleReconnectDrive = useCallback(async (): Promise<boolean> => {
+    try {
+      setSyncStatus('syncing');
+      const signedInUser = await loginWithGoogle();
+      const target = signedInUser || userRef.current;
+      const connected = Boolean(target && !target.isAnonymous && hasValidDriveToken(target.email));
+      setDriveConnected(connected);
+      if (target) {
+        setDriveFolderUrl(getDriveFolderUrl(target.uid));
+      }
+      setSyncStatus(connected ? 'synced' : 'idle');
+      return connected;
+    } catch (err) {
+      console.error('Drive reconnect error:', err);
+      setSyncStatus('error');
+      return false;
     }
   }, []);
 
@@ -73,6 +159,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleLogout = useCallback(async () => {
     try {
       await logoutUser();
+      setDriveConnected(false);
+      setDriveFolderUrl(null);
       setSyncStatus('idle');
       setLastSyncedAt(null);
     } catch (err) {
@@ -86,18 +174,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     extras?: { lessonGoal?: string; updatedAt?: string; activeBankId?: string; activeBankName?: string }
   ): Promise<boolean> => {
     const currentUser = userRef.current;
-    if (!currentUser) return false;
+    if (!currentUser || currentUser.isAnonymous) return false;
     setSyncStatus('syncing');
     try {
-      const success = await saveQuestionsToFirestore(currentUser.uid, theme, questions, extras);
+      const success = await saveQuestionsToDrive(
+        currentUser.uid,
+        theme,
+        questions,
+        extras,
+        currentUser.email
+      );
       if (success) {
+        setDriveConnected(true);
+        setDriveFolderUrl(getDriveFolderUrl(currentUser.uid));
         setSyncStatus('synced');
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         return true;
       }
+      setDriveConnected(hasValidDriveToken(currentUser.email));
       setSyncStatus('error');
       return false;
     } catch {
+      setDriveConnected(hasValidDriveToken(currentUser.email));
       setSyncStatus('error');
       return false;
     }
@@ -107,43 +205,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     bank: { id?: string; name: string; lessonGoal: string; questions: Question[]; folder?: string; description?: string; updatedAt?: string }
   ): Promise<{ success: boolean; bank?: CloudQuestionBank; error?: string }> => {
     const currentUser = userRef.current;
-    if (!currentUser) return { success: false, error: 'Sign in to save sets to your Cloud Library' };
+    if (!currentUser || currentUser.isAnonymous) {
+      return { success: false, error: 'Sign in with Google Drive to save sets to your Drive.' };
+    }
     setSyncStatus('syncing');
     try {
-      const { saved, error } = await saveQuestionBankToFirestore(currentUser.uid, bank);
+      const { saved, error } = await saveQuestionBankToDrive(currentUser.uid, bank, currentUser.email);
       if (saved) {
+        setDriveConnected(true);
+        setDriveFolderUrl(getDriveFolderUrl(currentUser.uid));
         setSyncStatus('synced');
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         return { success: true, bank: saved };
       }
+      setDriveConnected(hasValidDriveToken(currentUser.email));
       setSyncStatus('error');
-      return { success: false, error: error || 'Could not save question bank' };
+      return { success: false, error: error || 'Could not save question deck to Google Drive' };
     } catch (err: any) {
+      setDriveConnected(hasValidDriveToken(currentUser.email));
       setSyncStatus('error');
-      return { success: false, error: err?.message || 'Could not save question bank' };
+      return { success: false, error: err?.message || 'Could not save question deck to Google Drive' };
     }
   }, []);
 
   const handleListBanks = useCallback(async (): Promise<CloudQuestionBank[]> => {
     const currentUser = userRef.current;
-    if (!currentUser) return [];
-    return listQuestionBanksFromFirestore(currentUser.uid);
+    if (!currentUser || currentUser.isAnonymous) return [];
+    const banks = await listQuestionBanksFromDrive(currentUser.uid, currentUser.email);
+    setDriveConnected(hasValidDriveToken(currentUser.email));
+    setDriveFolderUrl(getDriveFolderUrl(currentUser.uid));
+    return banks;
   }, []);
 
   const handleDeleteBank = useCallback(async (bankId: string): Promise<boolean> => {
     const currentUser = userRef.current;
-    if (!currentUser) return false;
-    const success = await deleteQuestionBankFromFirestore(currentUser.uid, bankId);
+    if (!currentUser || currentUser.isAnonymous) return false;
+    const success = await deleteQuestionBankFromDrive(currentUser.uid, bankId, currentUser.email);
     if (!success) setSyncStatus('error');
     return success;
   }, []);
 
   const handleLoadQuestions = useCallback(async (theme: GameTheme): Promise<SavedQuestionSet | null> => {
     const currentUser = userRef.current;
-    if (!currentUser) return null;
+    if (!currentUser || currentUser.isAnonymous) return null;
     setSyncStatus('syncing');
     try {
-      const deck = await loadQuestionsFromFirestore(currentUser.uid, theme);
+      const deck = await loadQuestionsFromDrive(currentUser.uid, theme, currentUser.email);
+      setDriveConnected(hasValidDriveToken(currentUser.email));
+      setDriveFolderUrl(getDriveFolderUrl(currentUser.uid));
       if (deck) {
         setSyncStatus('synced');
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -164,9 +273,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user,
       loading,
       isLoggedIn,
+      driveConnected,
+      driveFolderUrl,
       syncStatus,
       lastSyncedAt,
       loginWithGoogle: handleLoginGoogle,
+      reconnectDrive: handleReconnectDrive,
       loginAsGuest: handleLoginGuest,
       logout: handleLogout,
       saveQuestionsCloud: handleSaveQuestions,
@@ -179,9 +291,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user,
       loading,
       isLoggedIn,
+      driveConnected,
+      driveFolderUrl,
       syncStatus,
       lastSyncedAt,
       handleLoginGoogle,
+      handleReconnectDrive,
       handleLoginGuest,
       handleLogout,
       handleSaveQuestions,

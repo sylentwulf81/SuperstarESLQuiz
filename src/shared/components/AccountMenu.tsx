@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { User, LogIn, LogOut, Cloud, CloudCheck, RefreshCw, Sparkles, Check, AlertCircle } from 'lucide-react';
+import { User, LogIn, LogOut, Cloud, RefreshCw, Sparkles, Check, ExternalLink } from 'lucide-react';
 import { Avatar, AvatarImage, AvatarFallback } from '@/shared/components/ui/avatar';
 import { useAuth } from '@/shared/context/AuthContext';
 import { sounds } from '@/shared/utils/sound';
@@ -10,7 +10,7 @@ interface AccountMenuProps {
 }
 
 export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManualLoad }) => {
-  const { user, isLoggedIn, syncStatus, lastSyncedAt, loginWithGoogle, logout } = useAuth();
+  const { user, isLoggedIn, driveConnected, driveFolderUrl, syncStatus, lastSyncedAt, loginWithGoogle, reconnectDrive, logout } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -151,15 +151,44 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
                     <Cloud className="w-4 h-4 text-emerald-400" />
-                    <span>Firestore Cloud Sync</span>
+                    <span>Google Drive Sync</span>
                   </div>
-                  <span className="text-[0.625rem] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                    Active
+                  <span
+                    className={`text-[0.625rem] px-2 py-0.5 rounded-full border ${
+                      driveConnected
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+                        : 'bg-amber-500/20 text-amber-300 border-amber-400/30'
+                    }`}
+                  >
+                    {driveConnected ? 'Connected' : 'Reconnect needed'}
                   </span>
                 </div>
                 <p className="text-[0.6875rem] text-slate-300 leading-tight">
-                  Your customized question decks and settings sync automatically to your Firestore database.
+                  Syncs decks to a “Superstar ESL” folder in your personal Google Drive.
                 </p>
+                {!driveConnected && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      void reconnectDrive();
+                    }}
+                    className="w-full mt-1 py-1.5 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs cursor-pointer transition-colors"
+                  >
+                    Connect Google Drive
+                  </button>
+                )}
+                {driveFolderUrl && (
+                  <a
+                    href={driveFolderUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[0.6875rem] text-sky-300 hover:text-sky-200 underline pt-0.5"
+                  >
+                    <span>Open “Superstar ESL” Folder in Drive</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
                 {lastSyncedAt && (
                   <p className="text-[0.625rem] text-indigo-300">
                     Last synced at {lastSyncedAt}
@@ -179,7 +208,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                     className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-amber-500 hover:bg-amber-400 active:scale-98 text-slate-950 font-bold text-xs rounded-xl shadow border border-yellow-200 transition-all cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
-                    <span>{syncStatus === 'syncing' ? 'Syncing...' : 'Save Current Deck to Cloud'}</span>
+                    <span>{syncStatus === 'syncing' ? 'Syncing...' : 'Save Current Deck to Drive'}</span>
                   </button>
                 )}
 
@@ -192,7 +221,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                     className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-slate-800 hover:bg-slate-750 active:scale-98 text-slate-200 hover:text-white font-semibold text-xs rounded-xl border border-white/15 transition-all cursor-pointer"
                   >
                     <Cloud className="w-3.5 h-3.5 text-indigo-300" />
-                    <span>Load Saved Deck from Cloud</span>
+                    <span>Load Saved Deck from Drive</span>
                   </button>
                 )}
               </div>
@@ -226,7 +255,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Keep summer & holiday decks saved in Firestore</span>
+                  <span>Keep summer, winter, Halloween & classic decks saved in your Google Drive</span>
                 </div>
               </div>
 

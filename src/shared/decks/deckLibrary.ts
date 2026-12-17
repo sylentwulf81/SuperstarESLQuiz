@@ -15,7 +15,7 @@ import {
 /**
  * Universal deck and working-deck storage ("My Decks" + per-edition active board decks).
  * Synchronizes across an in-memory cache, localStorage (fast synchronous reads),
- * IndexedDB (durable multi-megabyte local storage), and Firestore (cloud backup).
+ * IndexedDB (durable multi-megabyte local storage), and personal Google Drive.
  */
 
 const LOCAL_DECKS_KEY = 'superstar_local_custom_banks_v1';
@@ -77,7 +77,7 @@ export function normalizeQuestionSync<T extends Question>(question: T): T {
   return copy;
 }
 
-/** Shrink large embedded images so a deck fits browser storage and a 1 MB cloud document. */
+/** Shrink large embedded images so a deck stays fast in browser storage and Google Drive. */
 export async function prepareQuestionsForStorage(questions: Question[]): Promise<Question[]> {
   const pass1 = await Promise.all(
     questions.map(async (rawQuestion) => {
@@ -95,7 +95,7 @@ export async function prepareQuestionsForStorage(questions: Question[]): Promise
   );
 
   const bytes = new Blob([JSON.stringify(pass1)]).size;
-  if (bytes <= 900_000) {
+  if (bytes <= 3_500_000) {
     return pass1;
   }
 
@@ -280,7 +280,7 @@ export async function waitForPendingSaves(): Promise<void> {
 
 /**
  * Save a deck locally (synchronously in memory + localStorage, durably in IndexedDB)
- * and, when a cloud save is given (signed in), to Firestore with the same id and updatedAt.
+ * and, when a cloud save is given (connected to Google Drive), to Google Drive with the same id and updatedAt.
  * Concurrent saves for the same deck ID are serialized so older writes cannot clobber newer ones.
  */
 export async function persistDeck(deck: Deck, cloudSave?: CloudSave): Promise<PersistResult> {

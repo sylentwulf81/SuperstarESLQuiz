@@ -86,7 +86,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   onEdit,
   onActiveDeckRemoved,
 }: MyDecksPanelProps) {
-  const { isLoggedIn, loginWithGoogle, listQuestionBanks, saveQuestionBank, deleteQuestionBank } = useAuth();
+  const { isLoggedIn, driveConnected, loginWithGoogle, reconnectDrive, listQuestionBanks, saveQuestionBank, deleteQuestionBank } = useAuth();
   const [mine, setMine] = useState<Deck[]>(loadLocalDecks);
   const [loadingMine, setLoadingMine] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -98,7 +98,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   const [exportPdfDeck, setExportPdfDeck] = useState<{ questions: Question[]; name: string; goal: string; isBoardOrder: boolean } | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
 
-  const cloudSave = isLoggedIn ? saveQuestionBank : undefined;
+  const cloudSave = isLoggedIn && driveConnected ? saveQuestionBank : undefined;
 
   // Cloud + local (IndexedDB + localStorage) decks merged by newest updatedAt
   useEffect(() => {
@@ -108,7 +108,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
       const localDecks = await loadAllLocalDecks();
       if (cancelled) return;
 
-      if (!isLoggedIn) {
+      if (!isLoggedIn || !driveConnected) {
         setMine(localDecks);
         return;
       }
@@ -147,7 +147,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoggedIn]);
+  }, [isLoggedIn, driveConnected]);
 
   const activeIsMine = Boolean(activeBankId && mine.some(d => d.id === activeBankId));
 
@@ -177,14 +177,15 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     }
     if (!result.savedLocally && !result.savedToCloud) {
       toast.error(`Could not save “${deck.name}”`, {
-        description: isLoggedIn
-          ? result.cloudError || 'Browser storage is full and the cloud save failed.'
-          : 'Browser storage is full (large question images use it up). Sign in to save to the cloud, or remove images.',
+        description:
+          isLoggedIn && driveConnected
+            ? result.cloudError || 'Browser storage is full and Google Drive save failed.'
+            : 'Browser storage is full (large question images use it up). Connect Google Drive to back up, or remove images.',
       });
       return null;
     }
     setMine(prev => [result.deck, ...prev.filter(d => d.id !== result.deck.id)]);
-    if (isLoggedIn && !result.savedToCloud) {
+    if (isLoggedIn && driveConnected && !result.savedToCloud) {
       toast.warning(`Saved “${deck.name}” on this computer only`, { description: result.cloudError });
     } else if (successMessage) {
       toast.success(successMessage);
@@ -230,7 +231,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     setMine(prev => prev.map(d => (d.id === deckId ? moved : d)));
     const result = await persistDeck(moved, cloudSave);
     setMine(prev => prev.map(d => (d.id === deckId ? result.deck : d)));
-    if (isLoggedIn && !result.savedToCloud) {
+    if (isLoggedIn && driveConnected && !result.savedToCloud) {
       toast.warning(`Moved “${deck.name}” on this computer only`, { description: result.cloudError });
     }
   };
@@ -248,7 +249,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     setBusy(true);
     try {
       await deleteLocalDeck(deckId);
-      if (isLoggedIn) {
+      if (isLoggedIn && driveConnected) {
         try {
           await deleteQuestionBank(deckId);
         } catch {}
@@ -410,7 +411,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
       <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
         {!isLoggedIn && (
           <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-800/60 border border-white/10 text-sm text-slate-300">
-            Decks are saved in this browser. Sign in to back them up and use them on other computers.
+            Decks are saved in this browser. Sign in with Google to back them up in your Google Drive.
             <button
               type="button"
               onClick={() => void loginWithGoogle()}
@@ -420,7 +421,19 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
             </button>
           </div>
         )}
-        {isLoggedIn && loadingMine && <p className="text-sm text-slate-400">Loading your decks…</p>}
+        {isLoggedIn && !driveConnected && (
+          <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-sm text-amber-100">
+            Connect your Google Drive to sync decks in your “Superstar ESL” folder across devices.
+            <button
+              type="button"
+              onClick={() => void reconnectDrive()}
+              className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-semibold cursor-pointer"
+            >
+              Connect Google Drive
+            </button>
+          </div>
+        )}
+        {isLoggedIn && driveConnected && loadingMine && <p className="text-sm text-slate-400">Loading your decks from Google Drive…</p>}
 
         <div className="space-y-3">
           {[...folders, ''].map(folder => {

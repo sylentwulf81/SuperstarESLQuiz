@@ -125,7 +125,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   onPreparedShuffleChange,
 }) {
   useBodyScrollLock();
-  const { user, isLoggedIn, syncStatus, lastSyncedAt, loginWithGoogle, saveQuestionBank } = useAuth();
+  const { user, isLoggedIn, driveConnected, loginWithGoogle, reconnectDrive, saveQuestionBank } = useAuth();
 
   const [internalBankId, setInternalBankId] = useState<string | undefined>(activeBankId);
   const [internalBankName, setInternalBankName] = useState<string | undefined>(activeBankName);
@@ -233,6 +233,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   onUpdateBlockQuestionRef.current = onUpdateBlockQuestion;
   const isLoggedInRef = useRef(isLoggedIn);
   isLoggedInRef.current = isLoggedIn;
+  const driveConnectedRef = useRef(driveConnected);
+  driveConnectedRef.current = driveConnected;
   const saveQuestionBankRef = useRef(saveQuestionBank);
   saveQuestionBankRef.current = saveQuestionBank;
 
@@ -370,7 +372,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
         hasUnsavedEditorChangesRef.current = false;
         void persistDeck(
           { ...editingDeckRef.current, questions },
-          isLoggedInRef.current ? saveQuestionBankRef.current : undefined
+          isLoggedInRef.current && driveConnectedRef.current ? saveQuestionBankRef.current : undefined
         );
       }
     };
@@ -569,24 +571,25 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   const saveEditingDeck = useCallback(async (deck: Deck, questions: GameQuestion[]): Promise<boolean> => {
     const attemptId = ++saveAttemptIdRef.current;
     setDeckSaveState('saving');
+    const canCloudSave = isLoggedIn && driveConnected;
     try {
-      const result = await persistDeck({ ...deck, questions }, isLoggedIn ? saveQuestionBank : undefined);
+      const result = await persistDeck({ ...deck, questions }, canCloudSave ? saveQuestionBank : undefined);
       if (attemptId !== saveAttemptIdRef.current) {
         return result.savedLocally || result.savedToCloud;
       }
       if (!result.savedLocally && !result.savedToCloud) {
         setDeckSaveState('error');
         toast.error(`Could not save “${deck.name}”`, {
-          description: result.cloudError || 'Browser storage is full (large question images use it up). Sign in to save to the cloud.',
+          description: result.cloudError || 'Browser storage is full. Connect Google Drive to save to your Drive.',
         });
         return false;
       }
-      if (isLoggedIn && !result.savedToCloud) {
+      if (canCloudSave && !result.savedToCloud) {
         setDeckSaveState('local_only');
         if (!cloudWarnedRef.current) {
           cloudWarnedRef.current = true;
           toast.warning(`Saved “${deck.name}” on this device only`, {
-            description: result.cloudError || 'Could not reach Firestore right now.',
+            description: result.cloudError || 'Could not reach Google Drive right now.',
           });
         }
         return true;
@@ -603,7 +606,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       });
       return false;
     }
-  }, [isLoggedIn, saveQuestionBank]);
+  }, [isLoggedIn, driveConnected, saveQuestionBank]);
 
   const saveEditingDeckRef = useRef(saveEditingDeck);
   saveEditingDeckRef.current = saveEditingDeck;
@@ -900,13 +903,13 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     sounds.playSaveCloud();
     try {
       await onSaveCloud();
-      toast.success('Question Deck Synced to Cloud', {
-        description: `All ${blocks.length} questions backed up to Firestore.`,
+      toast.success('Question Deck Synced to Google Drive', {
+        description: `All ${blocks.length} questions backed up to your Google Drive.`,
         duration: 3500,
       });
     } catch {
-      toast.error('Cloud Sync Failed', {
-        description: 'Unable to connect to Firestore database.',
+      toast.error('Google Drive Sync Failed', {
+        description: 'Unable to connect to Google Drive.',
       });
     } finally {
       setIsCloudBusy(false);
@@ -919,8 +922,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     sounds.playCloudSync();
     try {
       await onLoadCloud();
-      toast.info('Restored from Cloud', {
-        description: 'Downloaded your cloud question deck from Firestore.',
+      toast.info('Restored from Google Drive', {
+        description: 'Downloaded your question deck from Google Drive.',
         duration: 3500,
       });
     } catch {
@@ -1222,29 +1225,48 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
 
           <div className="flex items-center justify-end gap-2">
             {view === 'editor' && (
-              <span
-                className={`hidden sm:flex items-center gap-1 text-xs font-semibold ${
-                  deckSaveState === 'error'
-                    ? 'text-rose-300'
-                    : saveStatus === 'saving' || deckSaveState === 'saving' || deckSaveState === 'local_only'
-                    ? 'text-amber-300'
-                    : 'text-slate-400'
-                }`}
-                aria-live="polite"
-              >
-                {deckSaveState === 'error' ? (
-                  'Not saved'
-                ) : saveStatus === 'saving' || deckSaveState === 'saving' ? (
-                  'Saving…'
-                ) : deckSaveState === 'local_only' ? (
-                  'Saved locally (cloud sync failed)'
-                ) : (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    {isLoggedIn ? 'Saved to cloud' : 'Saved on this device'}
-                  </>
+              <div className="hidden sm:flex items-center gap-2">
+                <span
+                  className={`flex items-center gap-1 text-xs font-semibold ${
+                    deckSaveState === 'error'
+                      ? 'text-rose-300'
+                      : saveStatus === 'saving' || deckSaveState === 'saving' || deckSaveState === 'local_only'
+                      ? 'text-amber-300'
+                      : 'text-slate-400'
+                  }`}
+                  aria-live="polite"
+                >
+                  {deckSaveState === 'error' ? (
+                    'Not saved'
+                  ) : saveStatus === 'saving' || deckSaveState === 'saving' ? (
+                    'Saving…'
+                  ) : deckSaveState === 'local_only' ? (
+                    'Saved locally (Drive sync failed)'
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      {isLoggedIn && driveConnected ? 'Saved to Google Drive' : 'Saved on this device'}
+                    </>
+                  )}
+                </span>
+                {isLoggedIn && !driveConnected && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      sounds.playClick();
+                      const ok = await reconnectDrive();
+                      if (ok && editingDeckRef.current) {
+                        cloudWarnedRef.current = false;
+                        await saveEditingDeck(editingDeckRef.current, currentQuestions());
+                      }
+                    }}
+                    className="px-2 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40 text-[0.6875rem] font-semibold cursor-pointer transition-colors"
+                    title="Connect Google Drive to back up this deck"
+                  >
+                    Connect Drive
+                  </button>
                 )}
-              </span>
+              </div>
             )}
 
             {/* Less-used actions live in one menu */}

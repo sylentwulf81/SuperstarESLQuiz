@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BlockState, GameQuestion, GameTheme, QuestionType } from '@/shared/types';
 import { useAuth } from '@/shared/context/AuthContext';
-import { resetCloudWriteCooldown } from '@/shared/utils/firebase';
+import { resetCloudWriteCooldown } from '@/shared/utils/googleDrive';
 import {
   createGameBlocks,
   getSavedWorkingDeck,
@@ -83,6 +83,8 @@ export function useUniversalDeck({
   const {
     user,
     isLoggedIn,
+    driveConnected,
+    reconnectDrive,
     saveQuestionsCloud,
     loadQuestionsCloud,
     saveQuestionBank,
@@ -175,7 +177,7 @@ export function useUniversalDeck({
       });
 
       let savedToCloud = false;
-      if (!overrides?.skipCloud && isLoggedIn && user) {
+      if (!overrides?.skipCloud && isLoggedIn && driveConnected && user) {
         try {
           savedToCloud = await syncToCloudSerialized(sanitized, {
             lessonGoal: nextGoal,
@@ -189,12 +191,12 @@ export function useUniversalDeck({
       }
 
       if (!savedLocally && !savedToCloud) {
-        showToast('⚠️ Could not save questions — browser storage may be full. Sign in to save to the cloud.');
+        showToast('⚠️ Could not save questions — browser storage may be full. Connect Google Drive to back them up.');
       }
 
       return { savedLocally, savedToCloud };
     },
-    [theme, isLoggedIn, user, syncToCloudSerialized, showToast]
+    [theme, isLoggedIn, driveConnected, user, syncToCloudSerialized, showToast]
   );
 
   const handleActiveBankChange = useCallback(
@@ -234,7 +236,7 @@ export function useUniversalDeck({
 
       let mergedDecks = localDecks;
 
-      if (isLoggedIn && user) {
+      if (isLoggedIn && driveConnected && user) {
         const [cloudWorking, cloudDecks] = await Promise.all([
           loadQuestionsCloud(theme).catch(() => null),
           listQuestionBanks().catch(() => []),
@@ -277,7 +279,7 @@ export function useUniversalDeck({
               updatedAt: cloudWorking.updatedAt || new Date().toISOString(),
             };
             shouldUpdateState = true;
-            resolvedToast = `☁️ Synced ${resolved.questions.length} custom questions from Firestore (${user.displayName || 'User'})!`;
+            resolvedToast = `☁️ Synced ${resolved.questions.length} custom questions from Google Drive (${user.displayName || 'User'})!`;
             await saveWorkingDeckLocal(resolved);
           } else if (
             hasLocalCustom &&
@@ -321,7 +323,7 @@ export function useUniversalDeck({
           shouldUpdateState = true;
           resolvedToast = `📚 Synced “${linkedDeck.name}”`;
           await saveWorkingDeckLocal(resolved);
-          if (isLoggedIn && user) {
+          if (isLoggedIn && driveConnected && user) {
             void syncToCloudSerialized(resolved.questions.map(q => sanitizeForTheme(theme, q)), {
               lessonGoal: resolved.lessonGoal,
               updatedAt: resolved.updatedAt,
@@ -353,7 +355,7 @@ export function useUniversalDeck({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme, isLoggedIn, user?.uid]);
+  }, [theme, isLoggedIn, driveConnected, user?.uid]);
 
   const getStartBlocks = useCallback((): BlockState[] => {
     return createGameBlocks(theme, workingQuestionsRef.current, true);
@@ -383,7 +385,7 @@ export function useUniversalDeck({
     prevStudioOpenRef.current = isStudioOpen;
     if (wasOpen && !isStudioOpen && hasStudioEditedRef.current) {
       hasStudioEditedRef.current = false;
-      if (isLoggedIn && user) {
+      if (isLoggedIn && driveConnected && user) {
         void syncToCloudSerialized(workingQuestionsRef.current, {
           lessonGoal: lessonGoalRef.current,
           updatedAt: workingUpdatedAtRef.current || new Date().toISOString(),
@@ -392,7 +394,7 @@ export function useUniversalDeck({
         });
       }
     }
-  }, [isStudioOpen, isLoggedIn, user, syncToCloudSerialized]);
+  }, [isStudioOpen, isLoggedIn, driveConnected, user, syncToCloudSerialized]);
 
   const handleReorderBlocks = useCallback(
     (newBlocks: BlockState[]) => {
@@ -459,7 +461,7 @@ export function useUniversalDeck({
         : `🔄 Restored all ${defaultBlocks.length} block questions to default curriculum!`;
     onReplaceBlocks(defaultBlocks, toastMsg);
 
-    if (isLoggedIn && user) {
+    if (isLoggedIn && driveConnected && user) {
       void syncToCloudSerialized(defaultQuestions, {
         lessonGoal: nextGoal,
         updatedAt,
@@ -467,7 +469,7 @@ export function useUniversalDeck({
         activeBankName: '',
       });
     }
-  }, [theme, handleActiveBankChange, onReplaceBlocks, isLoggedIn, user, syncToCloudSerialized]);
+  }, [theme, handleActiveBankChange, onReplaceBlocks, isLoggedIn, driveConnected, user, syncToCloudSerialized]);
 
   const handleApplyQuestionBank = useCallback(
     (questions: GameQuestion[], goal: string, name: string, bankId?: string) => {
@@ -510,8 +512,15 @@ export function useUniversalDeck({
 
   const handleManualSync = useCallback(async (): Promise<boolean> => {
     if (!isLoggedIn || !user) {
-      showToast('ℹ️ Sign in with Google to sync questions to the cloud.');
+      showToast('ℹ️ Sign in with Google to back up questions to Google Drive.');
       return false;
+    }
+    if (!driveConnected) {
+      const ok = await reconnectDrive();
+      if (!ok) {
+        showToast('⚠️ Connect Google Drive to back up your questions.');
+        return false;
+      }
     }
     resetCloudWriteCooldown();
     const questions = workingQuestionsRef.current;
@@ -525,16 +534,23 @@ export function useUniversalDeck({
     });
     showToast(
       success
-        ? `☁️ All ${prepared.length} questions successfully backed up to Firestore!`
-        : '⚠️ Could not sync to Firestore. Check connection or image sizes.'
+        ? `☁️ All ${prepared.length} questions successfully backed up to Google Drive!`
+        : '⚠️ Could not sync to Google Drive. Check connection or permissions.'
     );
     return success;
-  }, [isLoggedIn, user, saveQuestionsCloud, theme, showToast]);
+  }, [isLoggedIn, driveConnected, reconnectDrive, user, saveQuestionsCloud, theme, showToast]);
 
   const handleManualLoad = useCallback(async (): Promise<boolean> => {
     if (!isLoggedIn || !user) {
-      showToast('ℹ️ Sign in with Google to load your cloud questions.');
+      showToast('ℹ️ Sign in with Google to load your questions from Google Drive.');
       return false;
+    }
+    if (!driveConnected) {
+      const ok = await reconnectDrive();
+      if (!ok) {
+        showToast('⚠️ Connect Google Drive to load your saved questions.');
+        return false;
+      }
     }
     const cloud = await loadQuestionsCloud(theme);
     if (cloud && cloud.questions.length > 0) {
@@ -551,7 +567,7 @@ export function useUniversalDeck({
       setLessonGoal(nextGoal);
       lessonGoalRef.current = nextGoal;
       writeLocalGoal(theme, nextGoal);
-      onReplaceBlocks(next, `☁️ Loaded ${cloud.questions.length} custom questions from Firestore!`);
+      onReplaceBlocks(next, `☁️ Loaded ${cloud.questions.length} custom questions from Google Drive!`);
       await persistWorkingDeck(sanitized, {
         lessonGoal: nextGoal,
         activeBankId: cloud.activeBankId,
@@ -561,9 +577,9 @@ export function useUniversalDeck({
       });
       return true;
     }
-    showToast(`ℹ️ No custom questions found in Firestore for ${theme} theme.`);
+    showToast(`ℹ️ No custom questions found in Google Drive for ${theme} theme.`);
     return false;
-  }, [isLoggedIn, user, loadQuestionsCloud, theme, handleActiveBankChange, onReplaceBlocks, persistWorkingDeck, showToast]);
+  }, [isLoggedIn, driveConnected, reconnectDrive, user, loadQuestionsCloud, theme, handleActiveBankChange, onReplaceBlocks, persistWorkingDeck, showToast]);
 
   return {
     lessonGoal,
