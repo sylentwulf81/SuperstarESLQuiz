@@ -1769,8 +1769,48 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                 </div>
               </div>
 
-              {/* Navigator Bottom Bar: Total Questions Stepper & Shuffled/Sequential Toggle */}
+              {/* Navigator Bottom Bar: Block Ordering, Total Questions Stepper & Shuffled/Sequential Toggle */}
               <div className="shrink-0 mt-2.5 pt-2.5 border-t border-white/10 space-y-2">
+                <div className="flex items-center justify-between gap-2 bg-slate-900/90 p-2 rounded-xl border border-white/10">
+                  <span className="text-[0.6875rem] font-bold text-indigo-200 shrink-0">
+                    Block #{selectedBlockId}:
+                  </span>
+                  <div className="flex items-center gap-1 flex-wrap justify-end">
+                    <button
+                      type="button"
+                      disabled={selectedBlockId <= 1}
+                      onClick={() => handleShiftBlock('left')}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 border border-white/15 text-[0.625rem] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                      aria-label="Move block earlier"
+                      title="Move this question earlier (swap with previous block)"
+                    >
+                      <span>◀</span>
+                      <span>Shift</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedBlockId >= blocks.length}
+                      onClick={() => handleShiftBlock('right')}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 border border-white/15 text-[0.625rem] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                      aria-label="Move block later"
+                      title="Move this question later (swap with next block)"
+                    >
+                      <span>Shift</span>
+                      <span>▶</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={blocks.length >= 60}
+                      onClick={() => handleInsertQuestionAfter(selectedBlockId)}
+                      className="px-2 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 disabled:opacity-30 text-white border border-indigo-300/40 text-[0.625rem] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
+                      title="Insert a blank question block immediately after this one"
+                    >
+                      <Plus className="w-3 h-3 text-yellow-300" />
+                      <span>Insert After</span>
+                    </button>
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between gap-2 bg-slate-900/90 p-2 rounded-xl border border-white/10">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-[0.6875rem] font-bold text-indigo-200">Deck Size:</span>
@@ -1867,51 +1907,17 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                     </span>
                   </div>
 
-                  {/* Shift, Insert & Delete Block Buttons */}
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[0.6875rem] text-slate-400 font-semibold hidden sm:inline">Position:</span>
-                    <button
-                      type="button"
-                      disabled={selectedBlockId <= 1}
-                      onClick={() => handleShiftBlock('left')}
-                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 border border-white/15 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
-                      title="Move this question earlier (swap with previous block)"
-                    >
-                      <span>◀</span>
-                      <span className="text-[0.625rem]">Shift</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={selectedBlockId >= blocks.length}
-                      onClick={() => handleShiftBlock('right')}
-                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 border border-white/15 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
-                      title="Move this question later (swap with next block)"
-                    >
-                      <span className="text-[0.625rem]">Shift</span>
-                      <span>▶</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleInsertQuestionAfter(selectedBlockId)}
-                      className="px-2.5 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white border border-indigo-300/40 text-xs font-bold transition-all cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
-                      title="Insert a blank question block immediately after this one (shifts rest forward)"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-yellow-300" />
-                      <span className="text-[0.625rem]">Insert After</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={blocks.length <= 1}
-                      onClick={handleDeleteCurrentBlock}
-                      className="px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 disabled:opacity-30 text-rose-300 border border-rose-400/40 text-xs font-bold transition-all cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
-                      title="Delete this question block (shifts following questions earlier)"
-                    >
-                      <Trash2 className="w-3 h-3 text-rose-400" />
-                      <span className="text-[0.625rem]">Delete</span>
-                    </button>
-                  </div>
+                  {/* Delete Block Button */}
+                  <button
+                    type="button"
+                    disabled={blocks.length <= 1}
+                    onClick={handleDeleteCurrentBlock}
+                    className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 disabled:opacity-30 text-rose-300 border border-rose-400/40 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95"
+                    title="Delete this question block (shifts following questions earlier)"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                    <span>Delete</span>
+                  </button>
                 </div>
 
                 {/* Segmented Type Switcher */}
