@@ -27,11 +27,12 @@ export interface SaveBankResult {
 }
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-export const SUPERSTAR_FOLDER_NAME = 'Superstar ESL';
+export const SUPERSTAR_FOLDER_NAME = 'SuperstarESL';
+const LEGACY_SUPERSTAR_FOLDER_NAME = 'Superstar ESL';
 export const ACTIVE_BOARDS_FOLDER_NAME = 'Active Boards';
 
 const DRIVE_TOKEN_SESSION_KEY = 'superstar_gdrive_token_v1';
-const ROOT_FOLDER_STORAGE_PREFIX = 'superstar_gdrive_folder_v1_';
+const ROOT_FOLDER_STORAGE_PREFIX = 'superstar_gdrive_folder_v2_';
 const ACTIVE_FOLDER_STORAGE_PREFIX = 'superstar_gdrive_active_folder_v1_';
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
@@ -481,14 +482,86 @@ function invalidateFolderCaches(userId: string): void {
 }
 
 async function ensureRootFolder(token: string, userId: string): Promise<string> {
-  return ensureFolder(
-    token,
-    userId,
-    `${ROOT_FOLDER_STORAGE_PREFIX}${userId}`,
-    rootFolderCache,
-    rootFolderPromises,
-    SUPERSTAR_FOLDER_NAME
-  );
+  const storageKey = `${ROOT_FOLDER_STORAGE_PREFIX}${userId}`;
+  const memCached = rootFolderCache.get(userId);
+  if (memCached) return memCached;
+
+  try {
+    const lsCached = localStorage.getItem(storageKey);
+    if (lsCached) {
+      rootFolderCache.set(userId, lsCached);
+      return lsCached;
+    }
+  } catch {
+    // ignore
+  }
+
+  const inflight = rootFolderPromises.get(userId);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    const findByName = async (name: string): Promise<string | undefined> => {
+      const q = `name = '${escapeDriveQueryValue(name)}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+      const listUrl = `${DRIVE_API_BASE}/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=5&spaces=drive`;
+      const listRes = await driveFetch(listUrl, { method: 'GET' }, token, 'Finding Drive folder');
+      const listJson = (await listRes.json()) as { files?: { id: string }[] };
+      return listJson.files?.[0]?.id;
+    };
+
+    let folderId = await findByName(SUPERSTAR_FOLDER_NAME);
+
+    if (!folderId) {
+      const legacyId = await findByName(LEGACY_SUPERSTAR_FOLDER_NAME);
+      if (legacyId) {
+        try {
+          await driveFetch(
+            `${DRIVE_API_BASE}/files/${encodeURIComponent(legacyId)}`,
+            {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: SUPERSTAR_FOLDER_NAME }),
+            },
+            token,
+            'Renaming Drive folder to SuperstarESL'
+          );
+        } catch {
+          // Even if rename fails, reuse the existing folder so decks stay together
+        }
+        folderId = legacyId;
+      }
+    }
+
+    if (!folderId) {
+      const createRes = await driveFetch(
+        `${DRIVE_API_BASE}/files?fields=id`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: SUPERSTAR_FOLDER_NAME,
+            mimeType: 'application/vnd.google-apps.folder',
+          }),
+        },
+        token,
+        'Creating SuperstarESL Drive folder'
+      );
+      const created = (await createRes.json()) as { id: string };
+      folderId = created.id;
+    }
+
+    rootFolderCache.set(userId, folderId);
+    try {
+      localStorage.setItem(storageKey, folderId);
+    } catch {
+      // ignore
+    }
+    return folderId;
+  })().finally(() => {
+    rootFolderPromises.delete(userId);
+  });
+
+  rootFolderPromises.set(userId, task);
+  return task;
 }
 
 async function ensureActiveBoardsFolder(token: string, userId: string): Promise<string> {

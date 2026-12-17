@@ -164,7 +164,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                   </span>
                 </div>
                 <p className="text-[0.6875rem] text-slate-300 leading-tight">
-                  Syncs decks to a “Superstar ESL” folder in your personal Google Drive.
+                  Syncs decks to a “SuperstarESL” folder in your personal Google Drive.
                 </p>
                 {!driveConnected && (
                   <button
@@ -185,7 +185,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-[0.6875rem] text-sky-300 hover:text-sky-200 underline pt-0.5"
                   >
-                    <span>Open “Superstar ESL” Folder in Drive</span>
+                    <span>Open “SuperstarESL” Folder in Drive</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}

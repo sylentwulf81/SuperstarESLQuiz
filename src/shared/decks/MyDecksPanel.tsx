@@ -423,7 +423,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         )}
         {isLoggedIn && !driveConnected && (
           <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-sm text-amber-100">
-            Connect your Google Drive to sync decks in your “Superstar ESL” folder across devices.
+            Connect your Google Drive to sync decks in your “SuperstarESL” folder across devices.
             <button
               type="button"
               onClick={() => void reconnectDrive()}
