@@ -118,8 +118,13 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
   const handlePickSlot = useCallback((slotIdx: number) => {
     const currentTeam = slotAssignments[slotIdx];
     if (currentTeam !== null) {
-      // Already picked: allow editing team name
-      setEditingTeamNum(currentTeam);
+      // Already picked: clicking deselects the team
+      sounds.playClick();
+      setSlotAssignments(prev => {
+        const next = [...prev];
+        next[slotIdx] = null;
+        return next;
+      });
       return;
     }
     if (!nextTeamToPick) return;
@@ -407,9 +412,6 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                   const isRevealed = assignedTeam !== null && assignedTeam <= teamCount;
                   // Every team has a character: the rest of the cards are out of play
                   const isLocked = !isRevealed && !nextTeamToPick;
-                  const teamDisplayName = isRevealed
-                    ? (customTeamNames[assignedTeam] || '').trim() || char.name
-                    : '';
 
                   return (
                     <div
@@ -418,7 +420,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                       aria-disabled={isLocked}
                       style={{ perspective: '1000px' }}
                       className={`relative h-full min-h-0 rounded-xl sm:rounded-2xl select-none group transition-[opacity,filter] duration-300 ${
-                        isLocked ? 'opacity-30 grayscale pointer-events-none' : 'cursor-pointer'
+                        isLocked ? 'opacity-45 grayscale pointer-events-none' : 'cursor-pointer'
                       }`}
                     >
                       <motion.div
@@ -430,9 +432,13 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                         {/* Front: Mystery ? Card */}
                         <div
                           style={{ backfaceVisibility: 'hidden' }}
-                          className="absolute inset-0 rounded-xl sm:rounded-2xl border-2 sm:border-3 border-amber-300 bg-gradient-to-b from-amber-500 via-yellow-600 to-amber-700 shadow-xl overflow-hidden flex flex-col items-center justify-between p-2 transition-transform group-hover:scale-[1.02] group-hover:brightness-110"
+                          className={`absolute inset-0 rounded-xl sm:rounded-2xl border-2 sm:border-3 shadow-xl overflow-hidden flex flex-col items-center justify-between p-2 transition-transform ${
+                            isLocked
+                              ? 'border-slate-600 bg-gradient-to-b from-slate-700 via-slate-800 to-slate-900'
+                              : 'border-amber-300 bg-gradient-to-b from-amber-500 via-yellow-600 to-amber-700 group-hover:scale-[1.02] group-hover:brightness-110'
+                          }`}
                         >
-                          <div className="absolute inset-1 rounded-lg sm:rounded-xl border border-yellow-200/50 pointer-events-none" />
+                          <div className="absolute inset-1 rounded-lg sm:rounded-xl border border-white/25 pointer-events-none" />
 
                           {/* Big card number, readable from the back of the room */}
                           <div className="flex flex-col items-center justify-center my-auto">
@@ -441,54 +447,43 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                             </span>
                           </div>
 
-                          <span className="text-[clamp(0.6875rem,1.6vh,1rem)] font-black uppercase tracking-wider text-amber-950 bg-yellow-200/95 px-3 py-1 rounded-full shadow leading-none">
-                            {nextTeamToPick ? `Pick for Team ${nextTeamToPick}` : 'All teams picked'}
+                          <span
+                            className={`text-[clamp(0.6875rem,1.6vh,1rem)] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow leading-none ${
+                              isLocked
+                                ? 'text-slate-300 bg-slate-950/70'
+                                : 'text-amber-950 bg-yellow-200/95'
+                            }`}
+                          >
+                            {nextTeamToPick ? `Pick for Team ${nextTeamToPick}` : 'Unselected'}
                           </span>
                         </div>
 
-                        {/* Back: Revealed Character Card */}
+                        {/* Back: Revealed Character Card (Team #, large art, character name) */}
                         <div
                           style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
-                          className={`absolute inset-0 rounded-xl sm:rounded-2xl border-2 sm:border-3 border-yellow-300 ${char.bgColor} bg-opacity-95 shadow-2xl overflow-hidden flex flex-col items-center justify-between p-1.5 sm:p-2 text-center`}
+                          className={`@container/slot absolute inset-0 rounded-xl sm:rounded-2xl border-2 sm:border-3 border-yellow-300 ${char.bgColor} bg-opacity-95 shadow-2xl overflow-hidden flex flex-col items-center justify-between p-2 sm:p-2.5 text-center transition-all group-hover:brightness-105`}
+                          title="Click to deselect this team"
                         >
                           <div className="absolute inset-1 rounded-lg sm:rounded-xl border border-white/30 pointer-events-none" />
 
-                          <div className="w-full flex items-center justify-between z-10 px-0.5">
+                          <div className="w-full flex items-center justify-start z-10 px-0.5 shrink-0">
                             <span className="font-mario text-[clamp(0.75rem,1.9vh,1.25rem)] text-yellow-200 bg-black/60 px-3 py-1 rounded-full border border-yellow-300/60 leading-none font-bold">
                               TEAM {assignedTeam}
                             </span>
-                            <div
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (assignedTeam) setEditingTeamNum(assignedTeam);
-                              }}
-                              className="w-[clamp(1.25rem,2.6vh,1.75rem)] h-[clamp(1.25rem,2.6vh,1.75rem)] rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center font-bold shadow cursor-pointer transition-transform hover:scale-110"
-                              title="Click to rename this team"
-                            >
-                              <Check className="w-3/5 h-3/5 stroke-[3.5]" />
-                            </div>
                           </div>
 
-                          {/* Avatar & Names */}
-                          <div className="my-auto flex flex-col items-center gap-1 z-10 min-w-0 max-w-full">
+                          {/* Large Themed Character Art */}
+                          <div className="flex-1 min-h-0 w-full flex items-center justify-center z-10 py-1">
                             <TeamAvatar
                               characterId={char.id}
-                              size="sm"
-                              className="w-[clamp(3rem,13vh,8.5rem)] h-[clamp(3rem,13vh,8.5rem)] shadow-lg ring-2 ring-white/80 shrink-0"
+                              size="2xl"
+                              className="w-[clamp(4rem,min(74cqw,92cqh),16rem)] h-[clamp(4rem,min(74cqw,92cqh),16rem)] rounded-2xl sm:rounded-3xl shadow-xl ring-2 ring-white/80 shrink-0"
                             />
-                            <h4 className="font-mario text-[clamp(1rem,3vh,2rem)] text-white text-shadow-mario leading-tight mt-0.5 truncate max-w-full px-1">
-                              {teamDisplayName}
-                            </h4>
                           </div>
 
-                          <div className="w-full flex items-center justify-between z-10 px-1 gap-1">
-                            <span className="text-[clamp(0.6875rem,1.4vh,0.9375rem)] text-white/90 bg-black/40 px-2 py-0.5 rounded-full truncate leading-none">
-                              {char.name}
-                            </span>
-                            <span className="text-[clamp(0.6875rem,1.4vh,0.9375rem)] text-amber-200 underline font-semibold cursor-pointer hover:text-white">
-                              Rename ✎
-                            </span>
-                          </div>
+                          <h4 className="font-mario text-[clamp(1rem,min(13cqw,12cqh),2rem)] text-white text-shadow-mario leading-tight truncate max-w-full px-1 z-10 shrink-0">
+                            {char.name}
+                          </h4>
                         </div>
                       </motion.div>
                     </div>
