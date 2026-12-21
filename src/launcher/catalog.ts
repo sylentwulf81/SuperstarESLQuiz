@@ -36,7 +36,7 @@ export const LIBRARY_FILTER_LABELS: Record<LibraryFilter, string> = {
   seasonal: 'Seasonal',
 };
 
-export type PlayableGameModule = 'mario-super-blast' | 'alien-invasion';
+export type PlayableGameModule = 'mario-super-blast' | 'alien-invasion' | 'pt-episode-1';
 
 export interface LauncherGame {
   id: string;
@@ -150,6 +150,42 @@ export const LAUNCHER_GAMES: LauncherGame[] = [
       'Host-judged ESL prompts on every attack',
     ],
     powerpointInspiration: 'Rebuilds Invade the USA as a projected classroom conquest board',
+  },
+  {
+    id: 'pt_episode_1',
+    title: 'P.T. — Episode 1',
+    shortTitle: 'P.T. — Episode 1',
+    tagline: 'Read the clues, navigate the looping hallway, and survive the final quiz.',
+    description:
+      'An interactive classroom horror mystery inspired by P.T. Students read prompts aloud to choose actions, uncover 3 hidden clues (with EN / 日本語 note toggles), decode the radio & phone puzzle, and face the final boss quiz.',
+    category: 'seasonal',
+    badge: 'NEW',
+    badgeColor: 'bg-gradient-to-r from-red-600 to-rose-500 text-white shadow-red-500/30',
+    isPlayable: true,
+    gameModule: 'pt-episode-1',
+    cover: {
+      heroGradient: 'from-red-900 via-stone-900 to-black',
+      cardGradient: 'from-red-950/90 via-stone-950/95 to-black',
+      borderGlow: 'hover:border-red-500/70 hover:shadow-[0_0_25px_rgba(220,38,38,0.3)]',
+      accentColor: '#dc2626',
+      icon: 'Flame',
+      coverArtEmoji: '🚪',
+      patternType: 'castle',
+      backgroundImage: '/games/pt-episode-1/assets/image18.jpeg',
+    },
+    stats: {
+      players: 'Whole Class / Teams',
+      duration: '20 – 45 Min',
+      questions: '67 Interactive Scenes',
+      grades: 'JHS & High School',
+    },
+    features: [
+      'Full interactive looping hallway with rain, radio, clock & phone puzzles',
+      '3 collectible clues with full-size English / 日本語 note viewer',
+      'Built-in Teacher Controls (T / Esc): scene jump, shuffle phone #s & death counter',
+      'Includes the 8-question Final Boss quiz & ending sequence',
+    ],
+    powerpointInspiration: 'Converts the P.T. Episode 1 PowerPoint escape-room activity into a playable web game',
   },
   {
     id: 'jeopardy_showdown',

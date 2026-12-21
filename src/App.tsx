@@ -10,6 +10,7 @@ import { LauncherGame, PlayableGameModule } from '@/launcher/catalog';
 
 const SUPER_MARIO_BLAST_MODULE: PlayableGameModule = 'mario-super-blast';
 const ALIEN_INVASION_MODULE: PlayableGameModule = 'alien-invasion';
+const PT_EPISODE_1_MODULE: PlayableGameModule = 'pt-episode-1';
 
 // Bolt Performance Optimization: Lazy-load game modules & modal to code-split large game assets
 // and decrease initial JavaScript payload for faster launcher initial page load (~70%+ reduction).
@@ -18,6 +19,9 @@ const SuperMarioBlast = lazy(() =>
 );
 const AlienInvasion = lazy(() =>
   import('@/games/alien-invasion').then(m => ({ default: m.AlienInvasion }))
+);
+const PtEpisode1 = lazy(() =>
+  import('@/games/pt-episode-1').then(m => ({ default: m.PtEpisode1 }))
 );
 const RulebookModal = lazy(() =>
   import('@/games/mario-party-quiz/components/RulebookModal').then(m => ({ default: m.RulebookModal }))
@@ -35,7 +39,8 @@ function GameLoadingFallback() {
 type ShellSession =
   | { kind: 'launcher' }
   | { kind: typeof SUPER_MARIO_BLAST_MODULE; initialOpenStudio?: boolean }
-  | { kind: typeof ALIEN_INVASION_MODULE };
+  | { kind: typeof ALIEN_INVASION_MODULE }
+  | { kind: typeof PT_EPISODE_1_MODULE };
 
 function AppShell() {
   const [session, setSession] = useState<ShellSession>({ kind: 'launcher' });
@@ -73,6 +78,10 @@ function AppShell() {
       setSession({ kind: ALIEN_INVASION_MODULE });
       return;
     }
+    if (game.gameModule === PT_EPISODE_1_MODULE) {
+      setSession({ kind: PT_EPISODE_1_MODULE });
+      return;
+    }
   }, []);
 
   // The Studio edits the shared Mario deck, so open it inside Super Mario Blast
@@ -99,6 +108,18 @@ function AppShell() {
     return (
       <Suspense fallback={<GameLoadingFallback />}>
         <AlienInvasion
+          onExitToLauncher={exitToLauncher}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
+        />
+      </Suspense>
+    );
+  }
+
+  if (session.kind === PT_EPISODE_1_MODULE) {
+    return (
+      <Suspense fallback={<GameLoadingFallback />}>
+        <PtEpisode1
           onExitToLauncher={exitToLauncher}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}

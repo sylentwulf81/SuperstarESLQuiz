@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>P.T. — Episode 1</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="viewport">
+    <div id="stage-wrap">
+      <div id="stage"></div>
+      <div id="transition-curtain"></div>
+
+      <!-- Subtle click prompt on Slide 1 cover -->
+      <div id="click-hint" class="hidden">Click anywhere to begin</div>
+
+      <!-- Optional Death Counter HUD (toggled in Teacher Controls) -->
+      <div id="death-hud" class="hidden" aria-label="Death Counter">
+        <span class="death-icon" aria-hidden="true">☠</span>
+        <span class="death-label">DEATHS</span>
+        <span id="death-count">0</span>
+      </div>
+
+      <!-- Quest Item Inventory HUD (non-gating) -->
+      <div id="quest-hud" class="hidden" aria-label="Quest Items">
+        <div class="hud-title">CLUES</div>
+        <div class="hud-slots">
+          <div class="hud-slot" data-item="1">
+            <img src="assets/image29.png" alt="" />
+            <span class="slot-num">1</span>
+            <span class="slot-label">Lisa</span>
+          </div>
+          <div class="hud-slot" data-item="2">
+            <img src="assets/image29.png" alt="" />
+            <span class="slot-num">2</span>
+            <span class="slot-label">Photo</span>
+          </div>
+          <div class="hud-slot" data-item="3">
+            <img src="assets/image29.png" alt="" />
+            <span class="slot-num">3</span>
+            <span class="slot-label">David</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Clue Hover Info Panel -->
+      <div id="clue-popover" class="hidden">
+        <div class="cp-header">
+          <span id="cp-title"></span>
+          <span id="cp-badge"></span>
+        </div>
+        <div id="cp-desc"></div>
+        <div id="cp-img-wrap" class="hidden">
+          <img id="cp-img" src="" alt="" />
+        </div>
+        <div id="cp-hint" class="hidden">Click item to inspect full size</div>
+      </div>
+
+      <!-- Full-Size Clue Lightbox (on click) -->
+      <div id="clue-lightbox" class="hidden">
+        <div class="cl-card">
+          <div class="cl-header">
+            <span id="cl-title"></span>
+            <div class="cl-controls">
+              <div id="cl-lang-toggle" class="cl-lang-toggle hidden" role="group" aria-label="Language">
+                <button id="cl-lang-en" class="cl-lang-btn active">English</button>
+                <button id="cl-lang-ja" class="cl-lang-btn">日本語</button>
+              </div>
+              <button id="cl-close" title="Close">✕</button>
+            </div>
+          </div>
+          <img id="cl-img" src="" alt="" />
+        </div>
+      </div>
+
+      <!-- Quest collected toast -->
+      <div id="quest-toast" class="hidden"></div>
+
+      <!-- Discreet teacher menu toggle (top-left) -->
+      <button id="teacher-toggle" title="Teacher Menu (T or Esc)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+
+      <!-- Teacher Controls Drawer -->
+      <div id="teacher-panel" class="hidden">
+        <div class="tp-header">
+          <span>Teacher Controls</span>
+          <span id="tp-slide-badge">Slide 1</span>
+          <button id="tp-close" title="Close">✕</button>
+        </div>
+
+        <div class="tp-row">
+          <button id="tp-restart" class="tp-btn primary">Restart Game</button>
+          <button id="tp-hallway" class="tp-btn">Retry Hallway</button>
+        </div>
+
+        <div class="tp-row">
+          <button id="tp-shuffle" class="tp-btn">Shuffle Phone #s</button>
+          <button id="tp-fullscreen" class="tp-btn">Fullscreen (F)</button>
+        </div>
+
+        <div class="tp-section">
+          <label for="tp-scene-select">Jump to Scene</label>
+          <select id="tp-scene-select"></select>
+        </div>
+
+        <div class="tp-section">
+          <label>Audio <span id="tp-vol-label">100%</span></label>
+          <div class="tp-row">
+            <button id="tp-mute" class="tp-btn small">Mute (M)</button>
+            <input id="tp-volume" type="range" min="0" max="1" step="0.05" value="1" />
+          </div>
+        </div>
+
+        <div class="tp-section">
+          <label>Quest Items</label>
+          <div class="tp-row">
+            <button class="tp-btn small tp-item-toggle" data-item="1">1: Lisa</button>
+            <button class="tp-btn small tp-item-toggle" data-item="2">2: Photo</button>
+            <button class="tp-btn small tp-item-toggle" data-item="3">3: David</button>
+          </div>
+        </div>
+
+        <div class="tp-section">
+          <label>Competitive Mode <span id="tp-death-status">Off</span></label>
+          <div class="tp-row">
+            <button id="tp-death-toggle" class="tp-btn small">Death Counter: Off</button>
+            <button id="tp-death-reset" class="tp-btn small">Reset (0)</button>
+          </div>
+        </div>
+
+        <div class="tp-section tp-shortcuts">
+          <span><strong>T / Esc</strong> Menu</span>
+          <span><strong>F</strong> Fullscreen</span>
+          <span><strong>M</strong> Mute</span>
+          <span><strong>R</strong> Retry Hallway</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="slides_data.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
