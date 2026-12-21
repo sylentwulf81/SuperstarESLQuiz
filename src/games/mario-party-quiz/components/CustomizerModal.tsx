@@ -1776,11 +1776,11 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
               <div className="shrink-0 mb-2.5">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-indigo-300 uppercase tracking-wider">
-                    {isStateMode ? 'US States Navigator' : 'Blocks Navigator'}
+                    {isStateMode ? 'States' : 'Blocks Navigator'}
                   </span>
                   <span className="text-[0.6875rem] text-emerald-300 font-semibold bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-500/30">
                     {isStateMode
-                      ? `${filledBlocksCount} / 50 States`
+                      ? `${filledBlocksCount} / 50`
                       : `${filledBlocksCount} / ${activeBlocks.length} Filled`}
                   </span>
                 </div>
@@ -2065,9 +2065,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
               {/* Navigator Bottom Bar: Block Ordering, Total Questions Stepper & Shuffled/Sequential Toggle */}
               <div className="shrink-0 mt-2.5 pt-2.5 border-t border-white/10 space-y-2">
                 {isStateMode ? (
-                  <div className="flex items-center justify-between gap-2 bg-slate-900/90 px-2.5 py-2 rounded-xl border border-fuchsia-400/20 text-[0.6875rem] text-fuchsia-200/90">
-                    <span className="font-semibold">Map: 50 US States (AK–WY)</span>
-                    <span className="text-slate-400">Drag any state to swap</span>
+                  <div className="flex items-center justify-center bg-slate-900/90 px-2.5 py-2 rounded-xl border border-fuchsia-400/20 text-[0.6875rem] text-slate-400">
+                    Drag any state onto another to swap
                   </div>
                 ) : (
                   <>
@@ -2186,18 +2185,18 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                       }
                     >
                       <ArrowDownUp />
-                      {isStateMode ? 'Pinned to States' : 'Sequential'}
+                      {isStateMode ? 'Pinned' : 'Sequential'}
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="shuffle"
                       title={
                         isStateMode
-                          ? 'Questions are shuffled across the 50 states when the activity starts'
+                          ? 'Questions are shuffled across states when the activity starts'
                           : 'Questions are shuffled when the game starts'
                       }
                     >
                       <Shuffle />
-                      {isStateMode ? 'Shuffle States' : 'Auto-Shuffle'}
+                      {isStateMode ? 'Shuffle' : 'Auto-Shuffle'}
                     </ToggleGroupItem>
                   </ToggleGroup>
                 </div>
@@ -2212,7 +2211,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                   <div className="flex items-center gap-2.5">
                     <div className="leading-tight">
                       <span className="block text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
-                        {isStateMode ? 'US State Question' : 'Question Editor'}
+                        {isStateMode ? 'State Question' : 'Question Editor'}
                       </span>
                       <h3 className="text-xl text-yellow-300 flex items-center gap-2">
                         <span>{isStateMode && currentState ? currentState.name : `Block #${currentBlock.id}`}</span>

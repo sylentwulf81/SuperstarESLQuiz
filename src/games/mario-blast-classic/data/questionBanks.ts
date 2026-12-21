@@ -199,7 +199,7 @@ export const STARTER_QUESTION_BANKS: QuestionBank[] = [
   },
   {
     id: 'starter-invade-the-usa',
-    name: 'Invade the USA (50 States)',
+    name: 'Invade the USA',
     lessonGoal: '',
     format: 'us_states',
     questions: INVASION_DEFAULT_GAME_QUESTIONS,

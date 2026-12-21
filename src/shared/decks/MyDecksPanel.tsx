@@ -495,8 +495,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         <div>
           <h3 className="text-xl font-bold text-white">My Decks</h3>
           <p className="text-sm text-slate-400">
-            {visibleMine.length} {visibleMine.length === 1 ? 'deck' : 'decks'} in{' '}
-            {activeCategory === 'us_states' ? 'Invade the USA' : 'Super Quiz Adventure'}
+            {visibleMine.length} {visibleMine.length === 1 ? 'deck' : 'decks'}
             {visibleMine.length > 0 && ' · drag a deck onto a folder to file it'}
           </p>
         </div>
@@ -510,7 +509,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            {activeCategory === 'us_states' ? 'New State Set' : 'New Question Set'}
+            New Question Set
           </button>
           <button
             type="button"
@@ -559,7 +558,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
           <Layers className="w-4 h-4" />
           <span>Super Quiz Adventure</span>
           <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-black/40 text-slate-300 font-normal">
-            Blocks · {blocksCount}
+            {blocksCount}
           </span>
         </button>
 
@@ -584,7 +583,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
           <MapIcon className="w-4 h-4" />
           <span>Invade the USA</span>
           <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-black/40 text-slate-300 font-normal">
-            50 States · {statesCount}
+            {statesCount}
           </span>
         </button>
       </div>
@@ -698,7 +697,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
               {showStarterExamples
                 ? activeCategory === 'us_states'
-                  ? 'Built-in 50-State Deck'
+                  ? 'Built-in Deck'
                   : 'Built-in & Starter Decks'
                 : 'Built-in Edition Deck'}
             </h4>
@@ -837,7 +836,7 @@ function NewDeckDialog({
   };
 
   return (
-    <DialogShell title={isStates ? 'New Invade the USA Set' : 'New Question Set'} onCancel={onCancel}>
+    <DialogShell title="New Question Set" onCancel={onCancel}>
       <form
         className="px-5 pb-5 space-y-3.5"
         onSubmit={e => {
@@ -882,14 +881,14 @@ function NewDeckDialog({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="new-deck-count" className={LABEL}>
-              {isStates ? 'Map Slots' : 'Questions'}
+              Questions
             </label>
             {isStates ? (
               <div
                 id="new-deck-count"
                 className="w-full bg-black/30 border border-fuchsia-400/30 rounded-xl px-3 py-2 text-sm text-fuchsia-200 font-semibold"
               >
-                50 US States (AK–WY)
+                50 states (AK–WY)
               </div>
             ) : (
               <input
@@ -1056,8 +1055,8 @@ const DeckCard = React.memo(function DeckCard({
         <span className={`text-xs font-semibold shrink-0 ${isStatesDeck ? 'text-fuchsia-300' : 'text-amber-300'}`}>
           {isStatesDeck
             ? filledCount < 50
-              ? `${filledCount}/50 States`
-              : '50 States'
+              ? `${filledCount}/50`
+              : '50 states'
             : `${deck.questions.length} Qs`}
         </span>
       </div>
