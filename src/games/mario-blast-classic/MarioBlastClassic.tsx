@@ -242,8 +242,8 @@ export function MarioBlastClassic({
   const handlePauseRound = useCallback(() => dispatch({ type: 'PAUSE_ROUND' }), [dispatch]);
   const handleCancelEmptyRound =useCallback(() => dispatch({ type: 'CANCEL_EMPTY_ROUND' }), [dispatch]);
   const handleSkipCardAction = useCallback(() => dispatch({ type: 'SKIP_CARD_ACTION' }), [dispatch]);
-  const handleResolveMystery = useCallback((outcome: MysteryBlockOutcome) => {
-    dispatch({ type: 'RESOLVE_MYSTERY', outcome });
+  const handleResolveMystery = useCallback((outcome: MysteryBlockOutcome, recipientTeamId?: string) => {
+    dispatch({ type: 'RESOLVE_MYSTERY', outcome, recipientTeamId });
   }, [dispatch]);
   const handleResolveMushroom = useCallback((coins: SuperMushroomOffer) => {
     dispatch({ type: 'RESOLVE_MUSHROOM', coins });
@@ -413,6 +413,7 @@ export function MarioBlastClassic({
         {mysteryOutcomes && answeringTeam && (
           <MysteryBlocksMiniGame
             currentTeam={answeringTeam}
+            teams={teams}
             outcomes={mysteryOutcomes}
             onResolved={handleResolveMystery}
             testMode={testMode}

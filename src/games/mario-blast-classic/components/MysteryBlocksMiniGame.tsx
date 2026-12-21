@@ -18,8 +18,9 @@ import { GameModalShell } from '@/shared/components/GameModalShell';
 
 interface MysteryBlocksMiniGameProps {
   currentTeam: Team;
+  teams?: Team[];
   outcomes: MysteryBlockOutcome[];
-  onResolved: (outcome: MysteryBlockOutcome) => void;
+  onResolved: (outcome: MysteryBlockOutcome, recipientTeamId?: string) => void;
   testMode?: boolean;
 }
 
@@ -55,22 +56,72 @@ function outcomeLabel(outcome: MysteryBlockOutcome, mushroomBoost: boolean, bloo
  */
 export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React.memo(function MysteryBlocksMiniGame({
   currentTeam,
+  teams = [],
   outcomes,
   onResolved,
   testMode = false,
 }) {
   const [pickedIndex, setPickedIndex] = useState<number | null>(null);
   const [claimReady, setClaimReady] = useState(false);
+  const [rouletteIdx, setRouletteIdx] = useState<number | null>(null);
+  const [giftWinnerId, setGiftWinnerId] = useState<string | null>(null);
   const char = CHARACTERS[currentTeam.characterId];
+  const rivalTeams = useMemo(
+    () => teams.filter(t => t.id !== currentTeam.id),
+    [teams, currentTeam.id]
+  );
 
   const picked = pickedIndex !== null ? outcomes[pickedIndex] : null;
   const bloopered = Boolean(currentTeam.blooperNextCoin);
   const mushroomBoost = Boolean(currentTeam.doubleNextCoinReward) && !bloopered;
 
+  // Reset card flip state whenever a fresh reshuffled set of outcomes arrives (e.g. Draw Again)
+  useEffect(() => {
+    setPickedIndex(null);
+    setClaimReady(false);
+    setRouletteIdx(null);
+    setGiftWinnerId(null);
+  }, [outcomes]);
+
   useEffect(() => {
     if (pickedIndex === null) {
       setClaimReady(false);
       return;
+    }
+    const isGiftRoulette = picked?.kind === 'gift_one' && rivalTeams.length > 0;
+    if (isGiftRoulette) {
+      setClaimReady(false);
+      setGiftWinnerId(null);
+      let cancelled = false;
+      let timerId: number | undefined;
+      let current = Math.floor(Math.random() * rivalTeams.length);
+      let step = 0;
+      const totalSteps = 14 + Math.floor(Math.random() * Math.max(2, rivalTeams.length));
+      const startDelay = 520;
+
+      const tick = () => {
+        if (cancelled) return;
+        current = (current + 1) % rivalTeams.length;
+        setRouletteIdx(current);
+        sounds.playDiceTick();
+        step++;
+        if (step >= totalSteps) {
+          const winner = rivalTeams[current];
+          setGiftWinnerId(winner.id);
+          sounds.playStarCoin();
+          setClaimReady(true);
+          return;
+        }
+        const progress = step / totalSteps;
+        const delay = 55 + Math.pow(progress, 2.2) * 260;
+        timerId = window.setTimeout(tick, delay);
+      };
+
+      timerId = window.setTimeout(tick, startDelay);
+      return () => {
+        cancelled = true;
+        if (timerId !== undefined) window.clearTimeout(timerId);
+      };
     }
     const waitForInk =
       bloopered &&
@@ -81,7 +132,7 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
     }
     const t = window.setTimeout(() => setClaimReady(true), 1450);
     return () => window.clearTimeout(t);
-  }, [pickedIndex, bloopered, picked?.kind]);
+  }, [pickedIndex, bloopered, picked?.kind, rivalTeams]);
 
   const handlePick = (idx: number) => {
     if (pickedIndex !== null) return;
@@ -98,7 +149,9 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
         sounds.playSuperstar();
       } else if (outcome.kind === 'draw_again') {
         sounds.playPowerUp();
-      } else if (outcome.kind === 'gift_one' || outcome.kind === 'gift_all') {
+      } else if (outcome.kind === 'gift_one') {
+        // Roulette handles its own tick & winner sounds
+      } else if (outcome.kind === 'gift_all') {
         sounds.playStarCoin();
       } else if (outcome.kind === 'piranha') {
         sounds.playWrong();
@@ -108,7 +161,7 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
     }, 420);
   };
 
-  const blockBacks = useMemo(() => pickMysteryBlockBacks(outcomes.length), [outcomes.length]);
+  const blockBacks = useMemo(() => pickMysteryBlockBacks(outcomes.length), [outcomes]);
 
   const faces = useMemo(
     () =>
@@ -129,25 +182,27 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
           }
           case 'gift_one':
             return {
-              shell: 'from-sky-400 via-blue-600 to-indigo-900',
+              shell: 'from-purple-400 via-purple-700 to-indigo-950',
               title: 'GIFT!',
               subtitle: 'Random rival',
               coins: outcome.coins,
+              coinTextClass: 'text-purple-200',
               mushroom: false,
               inkOriginal: undefined,
               badge: 'OTHER TEAM',
-              icon: <Gift className="w-10 h-10 sm:w-12 sm:h-12 text-sky-100 drop-shadow-lg" />,
+              icon: <Gift className="w-10 h-10 sm:w-12 sm:h-12 text-purple-100 drop-shadow-lg" />,
             };
           case 'gift_all':
             return {
-              shell: 'from-teal-400 via-emerald-600 to-cyan-950',
+              shell: 'from-violet-400 via-fuchsia-700 to-purple-950',
               title: 'PARTY GIFT!',
               subtitle: 'All rivals',
               coins: outcome.coins,
+              coinTextClass: 'text-purple-200',
               mushroom: false,
               inkOriginal: undefined,
               badge: 'EVERYONE ELSE',
-              icon: <Users className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-100 drop-shadow-lg" />,
+              icon: <Users className="w-10 h-10 sm:w-12 sm:h-12 text-violet-100 drop-shadow-lg" />,
             };
           case 'super_star': {
             const coins = mushroomBoost ? outcome.coins * 2 : outcome.coins;
@@ -345,7 +400,13 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
                         {face.icon}
                         {face.coins != null && face.coins > 0 && (
                           <div className="inline-flex items-center gap-1.5 sm:gap-2">
-                            <span className="font-mario text-[clamp(2rem,4.5vw,4rem)] text-yellow-300 leading-none text-shadow-mario drop-shadow-[0_0_20px_rgba(250,204,21,0.5)]">
+                            <span
+                              className={`font-mario text-[clamp(2rem,4.5vw,4rem)] leading-none text-shadow-mario ${
+                                'coinTextClass' in face && face.coinTextClass
+                                  ? `${face.coinTextClass} drop-shadow-[0_0_20px_rgba(192,132,252,0.55)]`
+                                  : 'text-yellow-300 drop-shadow-[0_0_20px_rgba(250,204,21,0.5)]'
+                              }`}
+                            >
                               +{face.coins}
                             </span>
                             <MarioCoin size="xl" />
@@ -385,17 +446,58 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
           })}
         </div>
 
+        {/* Rival Roulette Strip for "Gift to Someone Else" */}
+        {picked?.kind === 'gift_one' && rivalTeams.length > 0 && (
+          <div className="shrink-0 rounded-2xl border-2 border-purple-400/60 bg-purple-950/70 px-3 py-2.5 flex items-center justify-center gap-2 sm:gap-3 overflow-x-auto">
+            {rivalTeams.map((team, idx) => {
+              const tChar = CHARACTERS[team.characterId];
+              const isActive = rouletteIdx === idx;
+              const isWinner = giftWinnerId === team.id;
+              return (
+                <div
+                  key={team.id}
+                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border-2 shrink-0 transition-all ${
+                    isWinner
+                      ? `${tChar.bgColor} border-yellow-300 ring-4 ring-purple-400 shadow-[0_0_20px_rgba(250,204,21,0.55)] scale-105`
+                      : isActive
+                      ? `${tChar.bgColor} border-purple-200 ring-2 ring-purple-300 scale-105`
+                      : giftWinnerId
+                      ? 'bg-slate-900/60 border-white/10 opacity-40'
+                      : 'bg-slate-900/75 border-white/20 opacity-75'
+                  }`}
+                >
+                  <TeamAvatar
+                    characterId={team.characterId}
+                    size="sm"
+                    customUrl={team.customImageUrl}
+                  />
+                  <span className="font-mario text-sm sm:text-base text-white whitespace-nowrap">
+                    {team.name}
+                  </span>
+                  {isWinner && (
+                    <span className="font-mario text-sm sm:text-base text-purple-100 bg-black/60 border border-yellow-300/70 px-2 py-0.5 rounded-full leading-none">
+                      +{picked.coins}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         <div className="h-[5.75rem] shrink-0 flex flex-col items-center justify-center gap-1.5">
           {picked && claimReady && (
             <>
               <p className="font-mario text-base sm:text-xl text-yellow-300 text-center leading-tight">
                 {picked.kind === 'treasure' && bloopered
                   ? ''
+                  : picked.kind === 'gift_one' && giftWinnerId
+                  ? `Gift! ${rivalTeams.find(t => t.id === giftWinnerId)?.name ?? 'A rival'} gets +${picked.coins} coins!`
                   : outcomeLabel(picked, mushroomBoost, bloopered)}
               </p>
               <button
                 type="button"
-                onClick={() => onResolved(picked)}
+                onClick={() => onResolved(picked, picked.kind === 'gift_one' ? giftWinnerId ?? undefined : undefined)}
                 className="px-8 py-2.5 bg-gradient-to-r from-emerald-600 to-green-500 text-white font-mario text-lg sm:text-xl rounded-2xl border-2 border-emerald-300 cursor-pointer hover:scale-105 active:scale-95 transition-transform flex items-center gap-2 shadow-xl"
               >
                 <Sparkles className="w-5 h-5" />
@@ -407,6 +509,11 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
                 {(picked.kind === 'treasure' || picked.kind === 'super_star') && <MarioCoin size="lg" />}
               </button>
             </>
+          )}
+          {picked?.kind === 'gift_one' && !claimReady && (
+            <p className="font-mario text-lg sm:text-2xl text-purple-200 animate-pulse">
+              Picking a lucky team...
+            </p>
           )}
         </div>
       </div>

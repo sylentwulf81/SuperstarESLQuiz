@@ -27,6 +27,7 @@ export interface ClassicState {
   pendingCard: RewardCard | null;
   pendingSlotIndex: number | null;
   mysteryOutcomes: MysteryBlockOutcome[] | null;
+  mysteryDrawAgainChain?: number;
   mushroomOffers: SuperMushroomOffer[] | null;
   roundOverReason: RoundOverReason | null;
   testMode: boolean;
@@ -41,7 +42,7 @@ export type ClassicEvent =
   | { type: 'PICK_SLOT'; slotIndex: number }
   | { type: 'RESOLVE_CARD'; card: RewardCard; options?: RewardCardActionOptions }
   | { type: 'SKIP_CARD_ACTION' }
-  | { type: 'RESOLVE_MYSTERY'; outcome: MysteryBlockOutcome }
+  | { type: 'RESOLVE_MYSTERY'; outcome: MysteryBlockOutcome; recipientTeamId?: string }
   | { type: 'RESOLVE_MUSHROOM'; coins: SuperMushroomOffer }
   | { type: 'END_ROUND'; reason?: RoundOverReason }
   | { type: 'CANCEL_EMPTY_ROUND' }
@@ -83,6 +84,7 @@ export function createClassicState(blocks: BlockState[], testMode = false): Clas
     pendingCard: null,
     pendingSlotIndex: null,
     mysteryOutcomes: null,
+    mysteryDrawAgainChain: 0,
     mushroomOffers: null,
     roundOverReason: null,
     testMode,
@@ -100,6 +102,7 @@ export function resetClassicRound(state: ClassicState): ClassicState {
     pendingCard: null,
     pendingSlotIndex: null,
     mysteryOutcomes: null,
+    mysteryDrawAgainChain: 0,
     mushroomOffers: null,
     roundOverReason: null,
   };

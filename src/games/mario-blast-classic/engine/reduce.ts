@@ -157,7 +157,8 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
             ...commitSlot(state, card, event.slotIndex, state.selectedAnsweringTeamId),
             pendingSlotIndex: event.slotIndex,
             pendingCard: null,
-            mysteryOutcomes: shuffleMysteryBlockOutcomes(),
+            mysteryOutcomes: shuffleMysteryBlockOutcomes(0),
+            mysteryDrawAgainChain: 0,
             mushroomOffers: null,
           },
           effects,
@@ -183,7 +184,8 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
           state: {
             ...commitSlot(state, event.card, state.pendingSlotIndex, drawingTeam.id),
             pendingCard: null,
-            mysteryOutcomes: shuffleMysteryBlockOutcomes(),
+            mysteryOutcomes: shuffleMysteryBlockOutcomes(0),
+            mysteryDrawAgainChain: 0,
             mushroomOffers: null,
           },
           effects,
@@ -240,7 +242,12 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
     }
     case 'RESOLVE_MYSTERY': {
       const drawingTeam = state.teams.find(t => t.id === state.selectedAnsweringTeamId);
-      const clearedMystery = { ...state, mysteryOutcomes: null, mushroomOffers: null };
+      const clearedMystery = {
+        ...state,
+        mysteryOutcomes: null,
+        mysteryDrawAgainChain: 0,
+        mushroomOffers: null,
+      };
       if (!drawingTeam) {
         return {
           state: { ...clearedMystery, selectedAnsweringTeamId: null, pendingSlotIndex: null },
@@ -248,8 +255,30 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
         };
       }
       let nextTeams = [...state.teams];
-      let keepTurnForDrawAgain = false;
       const otherTeams = nextTeams.filter(t => t.id !== drawingTeam.id);
+
+      if (event.outcome.kind === 'draw_again') {
+        const payout = applyPayoutToTeam(nextTeams, drawingTeam.id, event.outcome.coins);
+        nextTeams = payout.teams;
+        const nextChain = (state.mysteryDrawAgainChain ?? 0) + 1;
+        effects.push({ kind: 'sound', sound: 'powerUp' });
+        effects.push({ kind: 'sound', sound: 'shuffle' });
+        effects.push({
+          kind: 'toast',
+          message: `✨ Special Chance! ${drawingTeam.name} +${payout.awarded} coins — reshuffling blocks to draw again!`,
+        });
+        return {
+          state: {
+            ...state,
+            teams: nextTeams,
+            mysteryOutcomes: shuffleMysteryBlockOutcomes(nextChain),
+            mysteryDrawAgainChain: nextChain,
+            mushroomOffers: null,
+            selectedAnsweringTeamId: drawingTeam.id,
+          },
+          effects,
+        };
+      }
 
       if (event.outcome.kind === 'treasure') {
         const payout = applyPayoutToTeam(nextTeams, drawingTeam.id, event.outcome.coins);
@@ -269,7 +298,9 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
       } else if (event.outcome.kind === 'gift_one') {
         const giftCoins = event.outcome.coins;
         if (otherTeams.length > 0) {
-          const recipient = otherTeams[Math.floor(Math.random() * otherTeams.length)];
+          const recipient =
+            (event.recipientTeamId ? otherTeams.find(t => t.id === event.recipientTeamId) : undefined) ??
+            otherTeams[Math.floor(Math.random() * otherTeams.length)];
           nextTeams = nextTeams.map(t =>
             t.id === recipient.id ? { ...t, coins: t.coins + giftCoins } : t
           );
@@ -307,18 +338,6 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
             message: `⭐ SUPER STAR! ${drawingTeam.name} +${payout.awarded} coins! Round Over!`,
           });
         }
-      } else if (event.outcome.kind === 'draw_again') {
-        const payout = applyPayoutToTeam(nextTeams, drawingTeam.id, event.outcome.coins);
-        nextTeams = payout.teams;
-        const hasOpenSlot = state.slots.some(s => !s.claimedByTeamId);
-        keepTurnForDrawAgain = hasOpenSlot;
-        effects.push({ kind: 'sound', sound: 'powerUp' });
-        effects.push({
-          kind: 'toast',
-          message: hasOpenSlot
-            ? `✨ Special Chance! ${drawingTeam.name} +${payout.awarded} coins & draws again!`
-            : `✨ Special Chance! ${drawingTeam.name} +${payout.awarded} coins!`,
-        });
       } else if (event.outcome.kind === 'bust') {
         effects.push({ kind: 'sound', sound: 'nabbit' });
         effects.push({ kind: 'toast', message: `🐰 Nabbit! 0 coins for ${drawingTeam.name}.` });
@@ -334,10 +353,7 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
         state: {
           ...clearedMystery,
           teams: nextTeams,
-          drawnTeamIds: keepTurnForDrawAgain
-            ? state.drawnTeamIds.filter(id => id !== drawingTeam.id)
-            : state.drawnTeamIds,
-          selectedAnsweringTeamId: keepTurnForDrawAgain ? drawingTeam.id : null,
+          selectedAnsweringTeamId: null,
           pendingSlotIndex: null,
           roundOverReason: reason,
         },

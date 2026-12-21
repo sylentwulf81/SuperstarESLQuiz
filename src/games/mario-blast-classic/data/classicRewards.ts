@@ -481,8 +481,11 @@ export type MysteryBlockOutcome =
   | { kind: 'super_star'; coins: number }
   | { kind: 'draw_again'; coins: number };
 
-/** Pool of 7 distinct Mystery Block outcomes; each draw deals 5 unique blocks. */
-export function shuffleMysteryBlockOutcomes(): MysteryBlockOutcome[] {
+/**
+ * Pool of up to 7 distinct Mystery Block outcomes; each draw deals 5 unique blocks.
+ * On chained "Draw Again" re-draws, draw_again stays possible but its odds decay sharply.
+ */
+export function shuffleMysteryBlockOutcomes(drawAgainChain = 0): MysteryBlockOutcome[] {
   const treasureCoins = 10 + Math.floor(Math.random() * 6);
   const giftOneCoins = 8 + Math.floor(Math.random() * 5);
   const giftAllCoins = 5 + Math.floor(Math.random() * 4);
@@ -495,8 +498,11 @@ export function shuffleMysteryBlockOutcomes(): MysteryBlockOutcome[] {
     { kind: 'bust' },
     { kind: 'piranha' },
     { kind: 'super_star', coins: superStarCoins },
-    { kind: 'draw_again', coins: drawAgainCoins },
   ];
+  const drawAgainChance = drawAgainChain <= 0 ? 1 : Math.pow(0.35, drawAgainChain);
+  if (Math.random() < drawAgainChance) {
+    outcomes.push({ kind: 'draw_again', coins: drawAgainCoins });
+  }
   for (let i = outcomes.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [outcomes[i], outcomes[j]] = [outcomes[j], outcomes[i]];
