@@ -53,4 +53,14 @@ export const THEME_UI: Record<
     deckLabel: 'Halloween',
     firebaseTitle: 'Halloween Custom Questions',
   },
+  alien_invasion: {
+    short: 'USA',
+    edition: 'Invade the USA',
+    gameTitle: 'Invade the USA',
+    startParty: 'INVADE THE USA',
+    badgeClass: 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/50',
+    barClass: 'bg-gradient-to-r from-fuchsia-500 via-violet-400 to-cyan-400 shadow-[0_0_15px_rgba(217,70,239,0.5)]',
+    deckLabel: 'Invade the USA',
+    firebaseTitle: 'Invade the USA Custom Questions',
+  },
 };

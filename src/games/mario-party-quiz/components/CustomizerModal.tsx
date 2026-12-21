@@ -63,10 +63,12 @@ import { DEFAULT_QUESTIONS } from '../data/questions';
 import { SUMMER_QUESTIONS } from '../data/summerQuestions';
 import { HALLOWEEN_QUESTIONS } from '../data/halloweenQuestions';
 import { CLASSIC_QUESTIONS } from '@/games/mario-blast-classic/data/classicQuestions';
+import { INVASION_DEFAULT_GAME_QUESTIONS } from '@/games/alien-invasion/data/invasionQuestions';
 
 interface CustomizerModalProps {
   theme: GameTheme;
   mode?: MarioMode;
+  activityLabel?: string;
   blocks: BlockState[];
   onUpdateBlockQuestion: (blockId: number, question: GameQuestion) => void;
   onResetAllQuestions: () => void;
@@ -103,6 +105,7 @@ type BlockFilter = 'all' | 'filled' | 'empty';
 export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(function CustomizerModal({
   theme,
   mode,
+  activityLabel,
   blocks,
   onUpdateBlockQuestion,
   onResetAllQuestions,
@@ -859,7 +862,9 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     undoHistoryRef.current = { blockId: currentBlock.id, question: prevQ };
 
     const defaultDeck =
-      theme === 'halloween'
+      theme === 'alien_invasion'
+        ? INVASION_DEFAULT_GAME_QUESTIONS
+        : theme === 'halloween'
         ? HALLOWEEN_QUESTIONS
         : theme === 'summer'
         ? SUMMER_QUESTIONS
@@ -1240,7 +1245,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
               <p className="text-xs text-slate-400 truncate">
                 {view === 'editor'
                   ? editingDeck?.name
-                  : `Playing: ${currentActiveBankName || 'built-in questions'} · ${effectiveMode === 'blast' ? 'Blast' : 'Classic'}`}
+                  : `Playing: ${currentActiveBankName || 'built-in questions'} · ${activityLabel || (effectiveMode === 'blast' ? 'Blast' : 'Classic')}`}
               </p>
             </div>
           </div>

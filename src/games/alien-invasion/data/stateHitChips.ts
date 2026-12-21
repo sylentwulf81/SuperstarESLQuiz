@@ -1,5 +1,5 @@
 /** Extra projector-sized hit targets for tiny East Coast states + Hawaii. */
-export const BOARD_VIEWBOX = '180 0 1100 760';
+export const BOARD_VIEWBOX = '115 0 1185 765';
 
 export interface StateHitChip {
   id: string;
@@ -10,14 +10,14 @@ export interface StateHitChip {
 }
 
 export const STATE_HIT_CHIPS: StateHitChip[] = [
-  { id: 'NH', x: 1248, y: 128, tx: 1159, ty: 130 },
-  { id: 'VT', x: 1248, y: 104, tx: 1136, ty: 135 },
-  { id: 'MA', x: 1248, y: 156, tx: 1165, ty: 165 },
-  { id: 'RI', x: 1248, y: 182, tx: 1172, ty: 182 },
-  { id: 'CT', x: 1248, y: 206, tx: 1151, ty: 188 },
-  { id: 'NJ', x: 1248, y: 230, tx: 1128, ty: 225 },
-  { id: 'DE', x: 1248, y: 254, tx: 1119, ty: 251 },
-  { id: 'MD', x: 1248, y: 278, tx: 1105, ty: 255 },
+  { id: 'VT', x: 1258, y: 78, tx: 1136, ty: 135 },
+  { id: 'NH', x: 1258, y: 120, tx: 1159, ty: 130 },
+  { id: 'MA', x: 1258, y: 162, tx: 1165, ty: 165 },
+  { id: 'RI', x: 1258, y: 204, tx: 1172, ty: 182 },
+  { id: 'CT', x: 1258, y: 246, tx: 1151, ty: 188 },
+  { id: 'NJ', x: 1258, y: 288, tx: 1128, ty: 225 },
+  { id: 'DE', x: 1258, y: 330, tx: 1119, ty: 251 },
+  { id: 'MD', x: 1258, y: 372, tx: 1105, ty: 255 },
   { id: 'HI', x: 548, y: 678, tx: 598, ty: 630 },
 ];
 

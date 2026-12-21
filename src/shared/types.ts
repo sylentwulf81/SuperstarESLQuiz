@@ -7,7 +7,7 @@ export type CharacterId =
   | 'luigi'
   | 'rosalina'
   | 'toad';
-export type GameTheme = 'christmas' | 'summer' | 'classic' | 'halloween';
+export type GameTheme = 'christmas' | 'summer' | 'classic' | 'halloween' | 'alien_invasion';
 
 export type MarioMode = 'blast' | 'classic';
 export type CharacterThemeId = 'default' | 'summer' | 'winter' | 'halloween';

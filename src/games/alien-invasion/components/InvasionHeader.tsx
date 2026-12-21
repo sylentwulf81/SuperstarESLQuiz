@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Library, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Library, RotateCcw, Settings2, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { InvasionTeam, factionOf } from '../data/factions';
 import { sounds } from '@/shared/utils/sound';
 import { AccountMenu } from '@/shared/components/AccountMenu';
@@ -13,6 +13,7 @@ interface InvasionHeaderProps {
   soundEnabled: boolean;
   onToggleSound: () => void;
   onOpenRules: () => void;
+  onOpenStudio?: () => void;
   onDeclareWinner: () => void;
   onResetGame: () => void;
   onExitToLauncher: () => void;
@@ -31,6 +32,7 @@ export const InvasionHeader: React.FC<InvasionHeaderProps> = React.memo(function
   soundEnabled,
   onToggleSound,
   onOpenRules,
+  onOpenStudio,
   onDeclareWinner,
   onResetGame,
   onExitToLauncher,
@@ -68,6 +70,20 @@ export const InvasionHeader: React.FC<InvasionHeaderProps> = React.memo(function
           >
             <BookOpen className="w-4 h-4" />
           </button>
+          {onOpenStudio && (
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                onOpenStudio();
+              }}
+              className="p-2 rounded-xl bg-slate-800 text-amber-300 border border-white/15 cursor-pointer"
+              title="Question Studio"
+              aria-label="Open Question Studio"
+            >
+              <Settings2 className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleSound}
@@ -109,7 +125,8 @@ export const InvasionHeader: React.FC<InvasionHeaderProps> = React.memo(function
             style={{ boxShadow: `inset 0 0 0 2px ${factionOf(team).accentColor}` }}
           >
             <FactionAvatar factionId={team.factionId} size="sm" customUrl={team.customImageUrl} />
-            <span className="font-mario text-xl sm:text-2xl text-yellow-300">{counts[team.id] ?? 0}</span>
+            <span className="text-xs sm:text-sm font-bold text-white max-w-[7rem] truncate">{team.name}</span>
+            <span className="font-mario text-xl sm:text-2xl text-yellow-300 leading-none">{counts[team.id] ?? 0}</span>
           </div>
         ))}
       </div>

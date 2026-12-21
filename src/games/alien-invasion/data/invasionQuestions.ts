@@ -1,3 +1,5 @@
+import type { BlockState, GameQuestion } from '@/shared/types';
+
 export type InvasionQuestionType = 'multiple_choice' | 'open' | 'unscramble';
 
 export interface InvasionQuestion {
@@ -93,4 +95,49 @@ export function scrambleWord(word: string): string[] {
     letters.reverse();
   }
   return letters;
+}
+
+export function toGameQuestion(q: InvasionQuestion, index: number): GameQuestion {
+  const base = {
+    id: index + 1,
+    blockNumber: index + 1,
+    title: q.prompt,
+    category: 'grammar',
+    rewardCoins: 1,
+  };
+
+  if (q.type === 'multiple_choice') {
+    const options = q.options && q.options.length > 0 ? [...q.options] : [q.answer];
+    const correctIndex = Math.max(0, options.findIndex(opt => opt === q.answer));
+    return {
+      ...base,
+      type: 'multiple_choice',
+      options,
+      correctIndex,
+    };
+  }
+
+  if (q.type === 'unscramble') {
+    return {
+      ...base,
+      type: 'unscramble',
+      targetWord: q.answer,
+      scrambledLetters: scrambleWord(q.answer),
+    };
+  }
+
+  return {
+    ...base,
+    type: 'open_trivia',
+    answer: q.answer,
+  };
+}
+
+export const INVASION_DEFAULT_GAME_QUESTIONS: GameQuestion[] = INVASION_QUESTIONS.map(toGameQuestion);
+
+export function buildInvasionQuestionPool(blocks: BlockState[]): GameQuestion[] {
+  const playable = blocks
+    .map(b => b.question)
+    .filter(q => q.type !== 'mystery_card' && q.title.trim().length > 0);
+  return playable.length > 0 ? playable : INVASION_DEFAULT_GAME_QUESTIONS;
 }

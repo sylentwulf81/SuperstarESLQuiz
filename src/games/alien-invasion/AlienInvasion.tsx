@@ -1,8 +1,12 @@
-import React, { useCallback, useMemo, useRef, useEffect } from 'react';
-import { AnimatePresence } from 'motion/react';
+import React, { useCallback, useMemo, useRef, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { BlockState, GameQuestion, GameTheme } from '@/shared/types';
+import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
+import { createGameBlocks } from '@/games/mario-party-quiz/createBlocks';
+import { CustomizerModal } from '@/games/mario-party-quiz/components/CustomizerModal';
 import { InvasionTeam, factionOf } from './data/factions';
 import { US_STATE_PATHS } from './data/usStatePaths';
-import { questionForState } from './data/invasionQuestions';
+import { buildInvasionQuestionPool } from './data/invasionQuestions';
 import { InvasionSetup } from './components/InvasionSetup';
 import { UsaMap } from './components/UsaMap';
 import { InvasionHeader } from './components/InvasionHeader';
@@ -23,24 +27,84 @@ import {
 } from './engine';
 
 export const ALIEN_INVASION_MODULE = 'alien-invasion' as const;
+const INVASION_DECK_THEME: GameTheme = 'alien_invasion';
 
 export interface AlienInvasionProps {
   onExitToLauncher: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
-  onOpenStudio?: () => void;
+}
+
+function buildStateQuestionMap(pool: GameQuestion[]): Record<string, GameQuestion> {
+  const map: Record<string, GameQuestion> = {};
+  US_STATE_PATHS.forEach((state, idx) => {
+    map[state.id] = pool[idx % pool.length];
+  });
+  return map;
 }
 
 export function AlienInvasion({
   onExitToLauncher,
   soundEnabled,
   onToggleSound,
-  onOpenStudio,
 }: AlienInvasionProps) {
-  const [state, setState] = React.useState(createMapTakeoverState);
-  const [isRulesOpen, setIsRulesOpen] = React.useState(false);
+  const [state, setState] = useState(createMapTakeoverState);
+  const [blocks, setBlocks] = useState<BlockState[]>(() => createGameBlocks(INVASION_DECK_THEME));
+  const [isRulesOpen, setIsRulesOpen] = useState(false);
+  const [isStudioOpen, setIsStudioOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [stateQuestions, setStateQuestions] = useState<Record<string, GameQuestion>>(() =>
+    buildStateQuestionMap(buildInvasionQuestionPool(createGameBlocks(INVASION_DECK_THEME)))
+  );
+
   const pendingEffectsRef = useRef<EngineEffect[]>([]);
-  useStageScale();
+  const questionPoolRef = useRef<GameQuestion[]>(buildInvasionQuestionPool(blocks));
+  const questionCursorRef = useRef<number>(US_STATE_PATHS.length % Math.max(1, questionPoolRef.current.length));
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  useStageScale(!isStudioOpen);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage(prev => (prev === msg ? null : prev));
+    }, 4500);
+  }, []);
+
+  const refreshPoolFromBlocks = useCallback((nextBlocks: BlockState[]) => {
+    const pool = buildInvasionQuestionPool(nextBlocks);
+    questionPoolRef.current = pool;
+    setStateQuestions(buildStateQuestionMap(pool));
+    questionCursorRef.current = US_STATE_PATHS.length % pool.length;
+  }, []);
+
+  const onReplaceBlocks = useCallback(
+    (nextBlocks: BlockState[], toastMsg?: string) => {
+      setBlocks(nextBlocks);
+      refreshPoolFromBlocks(nextBlocks);
+      if (toastMsg) showToast(toastMsg);
+    },
+    [refreshPoolFromBlocks, showToast]
+  );
+
+  const onUpdateBlock = useCallback((blockId: number, question: GameQuestion) => {
+    setBlocks(prev => {
+      const next = prev.map(b => (b.id === blockId ? { ...b, question } : b));
+      refreshPoolFromBlocks(next);
+      return next;
+    });
+  }, [refreshPoolFromBlocks]);
+
+  const deck = useUniversalDeck({
+    theme: INVASION_DECK_THEME,
+    blocks,
+    isStudioOpen,
+    isLiveGame: state.view === 'board',
+    onReplaceBlocks,
+    onUpdateBlock,
+    showToast,
+  });
 
   const runEffects = useCallback((effects: EngineEffect[]) => {
     for (const effect of effects) {
@@ -76,11 +140,6 @@ export function AlienInvasion({
 
   const { view, teams, owners, selectedStateId, pulseId, isVictoryOpen, isEndingOpen } = state;
 
-  /**
-   * Bolt Performance Optimization:
-   * 1) Memoize counts on [state.teams, state.owners] so state selection/pulse changes do not re-run stateCounts().
-   * 2) Memoize captured count on [state.owners] to avoid filtering US_STATE_PATHS on every render pass.
-   */
   const counts = useMemo(() => stateCounts(state), [state.teams, state.owners]);
   const captured = useMemo(() => capturedCount(state), [state.owners]);
 
@@ -91,14 +150,31 @@ export function AlienInvasion({
 
   const handleStartGame = useCallback((nextTeams: InvasionTeam[]) => {
     void bgm.playOnHostGesture();
+    const startBlocks = deck.getStartBlocks();
+    setBlocks(startBlocks);
+    refreshPoolFromBlocks(startBlocks);
     dispatch({ type: 'START', teams: nextTeams });
+  }, [deck, refreshPoolFromBlocks, dispatch]);
+
+  const handleSelectState = useCallback((stateId: string) => {
+    const isStealAttempt = Boolean(stateRef.current.owners[stateId]);
+    if (isStealAttempt && questionPoolRef.current.length > 0) {
+      const pool = questionPoolRef.current;
+      const nextQuestion = pool[questionCursorRef.current % pool.length];
+      questionCursorRef.current = (questionCursorRef.current + 1) % pool.length;
+      setStateQuestions(prev => ({ ...prev, [stateId]: nextQuestion }));
+    }
+    dispatch({ type: 'SELECT_STATE', stateId });
   }, [dispatch]);
 
   const handleOpenRules = useCallback(() => setIsRulesOpen(true), []);
+  const handleOpenStudio = useCallback(() => setIsStudioOpen(true), []);
   const handleDeclareWinner = useCallback(() => dispatch({ type: 'DECLARE_WINNER' }), [dispatch]);
   const handleResetGame = useCallback(() => dispatch({ type: 'RESTART' }), [dispatch]);
 
-  const selectedQuestion = selectedStateId ? questionForState(selectedStateId) : null;
+  const selectedQuestion = selectedStateId
+    ? stateQuestions[selectedStateId] ?? questionPoolRef.current[0] ?? null
+    : null;
 
   return (
     <div className="h-dvh max-h-dvh overflow-hidden text-slate-100 flex flex-col relative bg-slate-950">
@@ -110,13 +186,28 @@ export function AlienInvasion({
         />
       </div>
 
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: 30, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.9 }}
+            className="fixed bottom-6 sm:bottom-8 inset-x-0 mx-auto w-fit max-w-lg z-[95] px-5 py-3 rounded-2xl bg-slate-900/95 border-2 border-fuchsia-400/80 shadow-[0_10px_30px_rgba(0,0,0,0.8)] text-fuchsia-100 font-bold text-xs sm:text-sm text-center pointer-events-none"
+          >
+            {toastMessage}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div className="relative z-10 flex-1 flex flex-col min-h-0">
         {view === 'setup' && (
           <InvasionSetup
             onStartGame={handleStartGame}
-            onOpenRules={() => setIsRulesOpen(true)}
-            onOpenStudio={onOpenStudio}
+            onOpenRules={handleOpenRules}
+            onOpenStudio={handleOpenStudio}
             onBackToLauncher={onExitToLauncher}
+            deckName={deck.activeBankName || 'Invade the USA (Built-in)'}
+            deckLength={deck.deckLength}
           />
         )}
 
@@ -138,6 +229,7 @@ export function AlienInvasion({
               soundEnabled={soundEnabled}
               onToggleSound={onToggleSound}
               onOpenRules={handleOpenRules}
+              onOpenStudio={handleOpenStudio}
               onDeclareWinner={handleDeclareWinner}
               onResetGame={handleResetGame}
               onExitToLauncher={onExitToLauncher}
@@ -149,7 +241,7 @@ export function AlienInvasion({
                   owners={owners}
                   selectedId={selectedStateId}
                   pulseId={pulseId}
-                  onSelect={stateId => dispatch({ type: 'SELECT_STATE', stateId })}
+                  onSelect={handleSelectState}
                 />
               </div>
             </div>
@@ -162,6 +254,7 @@ export function AlienInvasion({
           <InvasionQuestionModal
             stateId={selectedStateId}
             question={selectedQuestion}
+            lessonGoal={deck.lessonGoal}
             teams={teams}
             ownerTeamId={owners[selectedStateId] ?? null}
             onCapture={teamId => dispatch({ type: 'CAPTURE', teamId })}
@@ -172,6 +265,37 @@ export function AlienInvasion({
 
       <AnimatePresence>
         {isRulesOpen && <InvasionRulebookModal onClose={() => setIsRulesOpen(false)} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isStudioOpen && (
+          <CustomizerModal
+            theme={INVASION_DECK_THEME}
+            activityLabel="Invade the USA"
+            blocks={blocks}
+            onUpdateBlockQuestion={deck.handleUpdateBlockQuestion}
+            onReorderBlocks={deck.handleReorderBlocks}
+            onResetAllQuestions={deck.handleResetAllQuestions}
+            onResizeBlocks={deck.handleResizeBlocks}
+            onCreateBlankDeck={deck.handleCreateBlankDeck}
+            onSaveCloud={async () => {
+              await deck.handleManualSync();
+            }}
+            onLoadCloud={async () => {
+              await deck.handleManualLoad();
+            }}
+            onClose={() => setIsStudioOpen(false)}
+            onBackToLauncher={onExitToLauncher}
+            lessonGoal={deck.lessonGoal}
+            onLessonGoalChange={deck.handleLessonGoalChange}
+            onLessonGoalCommit={deck.commitLessonGoal}
+            onApplyQuestionBank={deck.handleApplyQuestionBank}
+            activeBankId={deck.activeBankId}
+            activeBankName={deck.activeBankName}
+            onActiveBankChange={deck.handleActiveBankChange}
+            isLiveGame={view === 'board'}
+          />
+        )}
       </AnimatePresence>
 
       <AnimatePresence>

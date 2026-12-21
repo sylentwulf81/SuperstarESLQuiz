@@ -4,6 +4,7 @@ import { DEFAULT_CLASSIC_LESSON_GOAL } from './classicLesson';
 import { SUMMER_QUESTIONS } from '@/games/mario-party-quiz/data/summerQuestions';
 import { DEFAULT_QUESTIONS } from '@/games/mario-party-quiz/data/questions';
 import { HALLOWEEN_QUESTIONS } from '@/games/mario-party-quiz/data/halloweenQuestions';
+import { INVASION_DEFAULT_GAME_QUESTIONS } from '@/games/alien-invasion/data/invasionQuestions';
 
 export interface QuestionBank {
   id: string;
@@ -188,5 +189,11 @@ export const STARTER_QUESTION_BANKS: QuestionBank[] = [
     name: 'Halloween Spooky ESL',
     lessonGoal: '',
     questions: HALLOWEEN_QUESTIONS,
+  },
+  {
+    id: 'starter-invade-the-usa',
+    name: 'Invade the USA (50 States)',
+    lessonGoal: '',
+    questions: INVASION_DEFAULT_GAME_QUESTIONS,
   },
 ];

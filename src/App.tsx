@@ -102,7 +102,6 @@ function AppShell() {
           onExitToLauncher={exitToLauncher}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
-          onOpenStudio={handleOpenStudioFromLauncher}
         />
       </Suspense>
     );

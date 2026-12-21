@@ -69,14 +69,66 @@ export const UsaMap: React.FC<UsaMapProps> = React.memo(function UsaMap({
   const focusId = hoveredId || selectedId;
   const focusState = focusId ? STATE_PATHS_MAP.get(focusId) : undefined;
 
+  const { baseStates, overlayStates } = useMemo(() => {
+    const base: UsStatePath[] = [];
+    const overlay: UsStatePath[] = [];
+    for (const state of US_STATE_PATHS) {
+      if (state.id === hoveredId || state.id === selectedId || state.id === pulseId) {
+        overlay.push(state);
+      } else {
+        base.push(state);
+      }
+    }
+    return { baseStates: base, overlayStates: overlay };
+  }, [hoveredId, selectedId, pulseId]);
+
+  const renderStatePath = (state: UsStatePath) => {
+    const ownerColor = getTeamColor(owners[state.id]);
+    const claimed = ownerColor !== UNCLAIMED;
+    const active = hoveredId === state.id || selectedId === state.id;
+    const pulse = pulseId === state.id;
+    const fill = active && !claimed ? '#fef9c3' : ownerColor;
+    return (
+      <path
+        key={state.id}
+        data-state={state.id}
+        d={state.d}
+        fill={fill}
+        stroke={active || pulse ? '#fde047' : '#0f172a'}
+        strokeWidth={active || pulse ? 2.6 : 1.15}
+        strokeLinejoin="round"
+        role="button"
+        tabIndex={0}
+        aria-label={state.name}
+        className="cursor-pointer transition-[filter] duration-150"
+        style={{
+          filter: pulse
+            ? 'drop-shadow(0 0 12px #fde047)'
+            : active && claimed
+              ? 'brightness(1.15)'
+              : undefined,
+        }}
+        onMouseEnter={() => setHoveredId(state.id)}
+        onMouseLeave={() => setHoveredId(current => (current === state.id ? null : current))}
+        onClick={() => onSelect(state.id)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onSelect(state.id);
+          }
+        }}
+      />
+    );
+  };
+
   return (
     <div
       className="relative w-full h-full"
       onMouseLeave={() => setHoveredId(null)}
     >
       {focusState && (
-        <div className="absolute top-3 left-3 z-10 pointer-events-none">
-          <div className="inline-flex items-baseline gap-3 px-4 py-2 rounded-2xl bg-slate-950/85 border-2 border-yellow-300/70 shadow-[0_0_24px_rgba(253,224,71,0.35)]">
+        <div className="absolute bottom-3 right-3 z-10 pointer-events-none">
+          <div className="inline-flex items-baseline gap-3 px-4 py-2 rounded-2xl bg-slate-950/90 border-2 border-yellow-300/75 shadow-[0_0_24px_rgba(253,224,71,0.35)]">
             <span className="font-mario text-2xl sm:text-4xl text-cyan-300">{focusState.id}</span>
             <span className="font-mario text-3xl sm:text-5xl text-yellow-300 drop-shadow-[0_2px_0_#0f172a]">
               {focusState.name}
@@ -92,42 +144,9 @@ export const UsaMap: React.FC<UsaMapProps> = React.memo(function UsaMap({
         role="img"
         aria-label="United States map"
       >
-        <rect x="180" y="0" width="1100" height="760" fill="transparent" />
-        {US_STATE_PATHS.map(state => {
-          const fill = getTeamColor(owners[state.id]);
-          const active = hoveredId === state.id || selectedId === state.id;
-          const pulse = pulseId === state.id;
-          return (
-            <path
-              key={state.id}
-              data-state={state.id}
-              d={state.d}
-              fill={fill}
-              stroke={active ? '#fde047' : '#0f172a'}
-              strokeWidth={active ? 2.4 : 1.15}
-              role="button"
-              tabIndex={0}
-              aria-label={state.name}
-              className="cursor-pointer transition-[filter] duration-150"
-              style={{
-                filter: pulse
-                  ? 'drop-shadow(0 0 10px #fde047)'
-                  : active
-                    ? 'brightness(1.15)'
-                    : undefined,
-              }}
-              onMouseEnter={() => setHoveredId(state.id)}
-              onMouseLeave={() => setHoveredId(current => (current === state.id ? null : current))}
-              onClick={() => onSelect(state.id)}
-              onKeyDown={event => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onSelect(state.id);
-                }
-              }}
-            />
-          );
-        })}
+        <rect x="115" y="0" width="1185" height="765" fill="transparent" />
+        {baseStates.map(renderStatePath)}
+        {overlayStates.map(renderStatePath)}
 
         {US_STATE_PATHS.map(state => {
           if (CHIP_STATE_IDS.has(state.id)) return null;
@@ -156,8 +175,10 @@ export const UsaMap: React.FC<UsaMapProps> = React.memo(function UsaMap({
         })}
 
         {STATE_HIT_CHIPS.map(chip => {
-          const fill = getTeamColor(owners[chip.id]);
+          const ownerColor = getTeamColor(owners[chip.id]);
+          const claimed = ownerColor !== UNCLAIMED;
           const active = hoveredId === chip.id || selectedId === chip.id;
+          const fill = active && !claimed ? '#fef9c3' : ownerColor;
           return (
             <g
               key={`chip-${chip.id}`}
@@ -181,23 +202,24 @@ export const UsaMap: React.FC<UsaMapProps> = React.memo(function UsaMap({
                 x2={chip.x}
                 y2={chip.y}
                 stroke={active ? '#fde047' : '#94a3b8'}
-                strokeWidth={1.6}
+                strokeWidth={active ? 2.4 : 1.5}
               />
               <circle
                 cx={chip.x}
                 cy={chip.y}
-                r={16}
+                r={15}
                 fill={fill}
                 stroke={active ? '#fde047' : '#f8fafc'}
-                strokeWidth={2.4}
+                strokeWidth={active ? 3 : 2.2}
               />
               <text
                 x={chip.x}
-                y={chip.y + 4.5}
+                y={chip.y}
                 textAnchor="middle"
+                dominantBaseline="central"
                 fontSize="11"
                 fontWeight="800"
-                fill={fill === UNCLAIMED ? '#0f172a' : '#fff'}
+                fill={claimed ? '#fff' : '#0f172a'}
                 style={{ pointerEvents: 'none' }}
               >
                 {chip.id}

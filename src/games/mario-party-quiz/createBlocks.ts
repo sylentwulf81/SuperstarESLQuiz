@@ -4,6 +4,7 @@ import { DEFAULT_QUESTIONS } from './data/questions';
 import { SUMMER_QUESTIONS } from './data/summerQuestions';
 import { HALLOWEEN_QUESTIONS } from './data/halloweenQuestions';
 import { CLASSIC_QUESTIONS } from '@/games/mario-blast-classic/data/classicQuestions';
+import { INVASION_DEFAULT_GAME_QUESTIONS } from '@/games/alien-invasion/data/invasionQuestions';
 
 export const TOTAL_BLOCKS = 60;
 
@@ -22,6 +23,7 @@ const ALL_DEFAULT_QUESTIONS: Question[] = [
   ...SUMMER_QUESTIONS,
   ...HALLOWEEN_QUESTIONS,
   ...CLASSIC_QUESTIONS,
+  ...INVASION_DEFAULT_GAME_QUESTIONS,
 ];
 
 function questionFingerprint(q: Question): string {
@@ -74,7 +76,9 @@ export function getDeckLength(theme: GameTheme): number {
 }
 
 function defaultSourceFor(theme: GameTheme): Question[] {
-  return theme === 'halloween'
+  return theme === 'alien_invasion'
+    ? INVASION_DEFAULT_GAME_QUESTIONS
+    : theme === 'halloween'
     ? HALLOWEEN_QUESTIONS
     : theme === 'summer'
     ? SUMMER_QUESTIONS

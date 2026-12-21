@@ -15,6 +15,8 @@ interface InvasionSetupProps {
   onOpenRules: () => void;
   onOpenStudio?: () => void;
   onBackToLauncher: () => void;
+  deckName?: string;
+  deckLength?: number;
 }
 
 // Module-level pre-computed initial team names lookup to avoid re-allocating map objects on component render
@@ -32,6 +34,8 @@ export const InvasionSetup: React.FC<InvasionSetupProps> = React.memo(function I
   onOpenRules,
   onOpenStudio,
   onBackToLauncher,
+  deckName,
+  deckLength,
 }) {
   const [selectedIds, setSelectedIds] = useState<InvasionFactionId[]>([]);
   const [teamNames, setTeamNames] = useState<Record<InvasionFactionId, string>>(INITIAL_TEAM_NAMES);
@@ -209,6 +213,24 @@ export const InvasionSetup: React.FC<InvasionSetupProps> = React.memo(function I
                 {isStartReady ? `START INVASION (${selectedIds.length})` : 'SELECT 2 TEAMS'}
               </button>
               <p className="text-xs text-fuchsia-200/80 font-medium">Click any state. Paint it. Steal it.</p>
+              {deckName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!onOpenStudio) return;
+                    sounds.playClick();
+                    onOpenStudio();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/80 hover:bg-slate-700 border border-white/15 text-xs text-slate-200 cursor-pointer transition-colors"
+                  title="Open Question Studio to switch or edit your deck"
+                >
+                  <Settings2 className="w-3.5 h-3.5 text-yellow-300" />
+                  <span>
+                    Deck: <strong className="text-yellow-200">{deckName}</strong>
+                    {typeof deckLength === 'number' ? ` · ${deckLength} questions` : ''}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </motion.div>
