@@ -244,53 +244,6 @@ function booTargetColumns(opponentCount: number): number {
   return 4;
 }
 
-const TeamCoinChip: React.FC<{
-  team: Team;
-  highlight?: boolean;
-  label?: string;
-}> = ({
-  team,
-  highlight,
-  label,
-}) => {
-  const char = CHARACTERS[team.characterId];
-  return (
-    <div
-      className={`flex items-center gap-1.5 rounded-xl border px-2 py-1 ${char.bgColor} ${
-        highlight ? 'ring-2 ring-yellow-300 border-yellow-200' : 'border-white/25'
-      }`}
-    >
-      <TeamAvatar characterId={team.characterId} size="sm" customUrl={team.customImageUrl} />
-      <span
-        className={`font-mario text-lg sm:text-2xl leading-none ${
-          team.coins < 0 ? 'text-red-200' : 'text-yellow-100'
-        }`}
-      >
-        {team.coins}
-      </span>
-      {label && (
-        <span className="text-[0.5625rem] font-black uppercase tracking-wider text-white/90">{label}</span>
-      )}
-    </div>
-  );
-}
-
-function TeamCoinBank({ teams, currentTeamId }: { teams: Team[]; currentTeamId: string }) {
-  return (
-    <div className="flex flex-wrap justify-center gap-1.5 w-full shrink-0">
-      {teams.map(team => (
-        <React.Fragment key={team.id}>
-          <TeamCoinChip
-            team={team}
-            highlight={team.id === currentTeamId}
-            label={team.id === currentTeamId ? 'You' : undefined}
-          />
-        </React.Fragment>
-      ))}
-    </div>
-  );
-}
-
 function RoundOverStamp({ className = '' }: { className?: string }) {
   return (
     <span
@@ -948,11 +901,10 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
               >
                 <div
                   className={`flex-1 min-h-0 grid grid-cols-1 gap-2 lg:gap-4 ${
-                    isClassicKingBooShuffle
-                      ? 'lg:grid-cols-[minmax(10rem,32%)_minmax(0,1fr)]'
-                      : isBooStealCard
-                      ? 'lg:grid-cols-[minmax(12rem,34%)_minmax(0,1fr)]'
-                      : 'lg:grid-cols-[minmax(18rem,48%)_minmax(0,1fr)]'
+                    isStandardRevealCard(selectedCard.type) &&
+                    !(isClassicMode && (selectedCard.type === 'super_star_x2' || selectedCard.type === 'mushroom_x2'))
+                      ? 'lg:grid-cols-[minmax(16rem,42%)_minmax(0,1fr)]'
+                      : 'lg:grid-cols-[minmax(12rem,34%)_minmax(0,1fr)]'
                   }`}
                 >
                   <motion.div
@@ -960,9 +912,9 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ duration: startInReveal ? 0 : 0.18 }}
                     className={`relative ${
-                      isClassicKingBooShuffle || isBooStealCard
-                        ? 'min-h-[10rem] sm:min-h-[12rem]'
-                        : 'min-h-[16rem] sm:min-h-[20rem]'
+                      isStandardRevealCard(selectedCard.type)
+                        ? 'min-h-[14rem] sm:min-h-[18rem]'
+                        : 'min-h-[10rem] sm:min-h-[12rem]'
                     } lg:min-h-0 h-full overflow-hidden rounded-3xl border-4 ${getCardTheme(selectedCard.type).glow}`}
                   >
                     {revealArt ? (
@@ -1003,19 +955,10 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                   </motion.div>
 
                   <div
-                    className={`@container/reveal min-h-0 h-full rounded-3xl border-2 border-white/15 bg-slate-950/50 p-2.5 sm:p-3 flex flex-col gap-2 overflow-x-hidden ${
-                      isBooStealCard || isClassicKingBooShuffle ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'
-                    }`}
+                    className="@container/reveal min-h-0 h-full rounded-3xl border-2 border-white/15 bg-slate-950/50 p-2.5 sm:p-3 flex flex-col gap-2 overflow-x-hidden lg:overflow-hidden overflow-y-auto"
                   >
-                    {isClassicMode &&
-                      isClassicInteractive &&
-                      selectedCard.type !== 'king_boo' &&
-                      selectedCard.type !== 'boo_steal_10' &&
-                      !isBooStealCard && (
-                      <TeamCoinBank teams={teams} currentTeamId={currentTeam.id} />
-                    )}
-                    {!isClassicMode && !isBooStealCard && (
-                      <p className="font-mario text-xl sm:text-2xl text-amber-200 leading-tight">
+                    {!isClassicMode && isStandardRevealCard(selectedCard.type) && (
+                      <p className="font-mario text-xl sm:text-2xl text-amber-200 leading-tight text-center">
                         {selectedCard.subtitle}
                       </p>
                     )}
@@ -1158,98 +1101,221 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                     {/* 2. KING BOO: Classic shuffles rival coins; Party Quiz steals from each */}
                     {(selectedCard.type === 'king_boo' || selectedCard.type === 'boo_steal_10') && (
                       isClassicMode ? (
-                        <div className="flex-1 w-full p-1.5 sm:p-2 gap-1.5 overflow-hidden flex flex-col min-h-0 bg-fuchsia-950/80 rounded-2xl border border-fuchsia-500/50">
-                          <div className="flex items-center justify-center gap-1.5 shrink-0 text-fuchsia-200">
-                            <Crown className="w-5 h-5 text-fuchsia-300" />
-                            <h4 className="font-mario text-lg sm:text-xl text-white leading-none">SHUFFLE</h4>
+                        <div className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden">
+                          <div className="shrink-0 h-8 sm:h-9 flex items-center justify-center gap-2 min-w-0">
+                            <Crown className="w-6 h-6 sm:w-7 sm:h-7 text-fuchsia-300 shrink-0" />
+                            <h4 className="font-mario text-xl sm:text-2xl text-white text-shadow-mario leading-none truncate">
+                              {kingBooShuffle != null ? 'RIVAL COINS SHUFFLED!' : 'SHUFFLE ALL RIVAL COINS'}
+                            </h4>
                           </div>
-                          <div
-                            className="grid gap-1.5 flex-1 min-h-0 overflow-hidden"
-                            style={{
-                              gridTemplateColumns: `repeat(${kingBooShuffleColumns(eligibleOpponents.length)}, minmax(0, 1fr))`,
-                              gridAutoRows: '1fr',
-                            }}
-                          >
-                            {eligibleOpponents.map(opp => {
-                              const oppChar = CHARACTERS[opp.characterId];
-                              const shown = kingBooSpin?.[opp.id] ?? kingBooShuffle?.[opp.id] ?? opp.coins;
-                              const shuffled = kingBooShuffle != null;
-                              return (
-                                <div
-                                  key={opp.id}
-                                  className={`@container/cell rounded-xl border ${oppChar.bgColor} bg-opacity-70 text-white font-bold flex flex-col items-center justify-center p-1 sm:p-1.5 gap-0.5 min-h-0 h-full overflow-hidden ${
-                                    shuffled ? 'border-yellow-300 ring-2 ring-fuchsia-400' : 'border-white/30'
-                                  }`}
-                                >
-                                  <TeamAvatar
-                                    characterId={opp.characterId}
-                                    size="sm"
-                                    customUrl={opp.customImageUrl}
-                                    className="shrink-0"
-                                  />
-                                  {!shuffled && (
-                                    <span className="text-[0.625rem] sm:text-xs font-black truncate w-full text-center shrink-0">
+                          <div className="flex-1 min-h-0 w-full p-1">
+                            <div
+                              className="grid gap-2.5 sm:gap-3 w-full h-full min-h-0"
+                              style={{
+                                gridTemplateColumns: `repeat(${booTargetColumns(eligibleOpponents.length)}, minmax(0, 1fr))`,
+                                gridAutoRows: '1fr',
+                              }}
+                            >
+                              {eligibleOpponents.map(opp => {
+                                const oppChar = CHARACTERS[opp.characterId];
+                                const shown = kingBooSpin?.[opp.id] ?? kingBooShuffle?.[opp.id] ?? opp.coins;
+                                const shuffled = kingBooShuffle != null;
+                                return (
+                                  <div
+                                    key={opp.id}
+                                    className={`@container/cell relative w-full h-full min-h-0 rounded-2xl border-2 ${oppChar.bgColor} bg-opacity-80 text-white font-bold p-2 sm:p-3 flex flex-col items-center justify-evenly gap-1 overflow-hidden ${
+                                      shuffled
+                                        ? 'border-yellow-300 ring-4 ring-fuchsia-400 shadow-[0_0_24px_rgba(217,70,239,0.45)]'
+                                        : 'border-white/30'
+                                    }`}
+                                  >
+                                    {shuffled && (
+                                      <span
+                                        className="absolute top-1.5 right-1.5 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-fuchsia-600 border-2 border-yellow-300 flex items-center justify-center shadow-lg"
+                                        aria-hidden
+                                      >
+                                        <Shuffle className="w-4 h-4 text-white" />
+                                      </span>
+                                    )}
+                                    <TeamAvatar
+                                      characterId={opp.characterId}
+                                      size="lg"
+                                      customUrl={opp.customImageUrl}
+                                      className="w-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] h-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] rounded-2xl ring-2 ring-white/60 shadow-lg shrink-0"
+                                    />
+                                    <span className="font-mario text-[clamp(1rem,min(13cqw,13cqh),1.85rem)] text-white text-shadow-mario leading-tight truncate w-full text-center shrink-0">
                                       {opp.name}
                                     </span>
-                                  )}
-                                  {shuffled ? (
-                                    <ShuffleCoinPair before={opp.coins} after={shown} />
-                                  ) : (
-                                    <div className="flex-1 min-h-0 flex items-center justify-center">
-                                      <CoinScore coins={shown} size="md" />
+                                    <div
+                                      className={`w-full max-w-[14rem] min-h-[clamp(2.5rem,24cqh,4.5rem)] rounded-2xl bg-black/75 border-2 px-2.5 py-1 flex items-center justify-center gap-1.5 sm:gap-2 shadow-inner shrink-0 ${
+                                        shuffled ? 'border-yellow-300' : 'border-yellow-300/50'
+                                      }`}
+                                    >
+                                      {shuffled ? (
+                                        <>
+                                          <span className="font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums line-through decoration-rose-400 decoration-[3px] text-white/80">
+                                            {opp.coins}
+                                          </span>
+                                          <ArrowRight
+                                            className="w-[clamp(0.9rem,10cqw,1.5rem)] h-[clamp(0.9rem,10cqw,1.5rem)] text-fuchsia-200 shrink-0"
+                                            strokeWidth={3}
+                                            aria-hidden
+                                          />
+                                          <span
+                                            className={`font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums ${
+                                              shown < 0 ? 'text-red-400' : 'text-yellow-300'
+                                            }`}
+                                          >
+                                            {shown}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <MarioCoin size={eligibleOpponents.length <= 4 ? 'lg' : 'md'} />
+                                          <span
+                                            className={`font-mario text-[clamp(1.75rem,min(26cqw,28cqh),3.75rem)] leading-none tabular-nums text-shadow-mario ${
+                                              shown < 0 ? 'text-red-400' : 'text-yellow-300'
+                                            }`}
+                                          >
+                                            {shown}
+                                          </span>
+                                        </>
+                                      )}
                                     </div>
-                                  )}
-                                </div>
-                              );
-                            })}
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
-                          {kingBooShuffle == null ? (
-                            <button
-                              type="button"
-                              disabled={kingBooSpin != null}
-                              onClick={startKingBooShuffle}
-                              className="w-full shrink-0 disabled:opacity-60 disabled:cursor-wait px-4 py-2 sm:py-2.5 bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white font-mario text-base sm:text-lg rounded-2xl shadow-xl border-2 border-fuchsia-300 flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
-                            >
-                              <Shuffle className={`w-5 h-5 ${kingBooSpin ? 'animate-spin' : ''}`} />
-                              {kingBooSpin ? 'SHUFFLING...' : 'SHUFFLE'}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={handleFinishKingBooShuffle}
-                              className="w-full shrink-0 px-4 py-2 sm:py-2.5 bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white font-mario text-base sm:text-lg rounded-2xl shadow-xl border-2 border-fuchsia-300 flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
-                            >
-                              <Crown className="w-5 h-5" />
-                              CLAIM
-                            </button>
-                          )}
+                          <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
+                            {kingBooShuffle == null ? (
+                              <button
+                                type="button"
+                                disabled={kingBooSpin != null}
+                                onClick={startKingBooShuffle}
+                                className="w-full h-full disabled:opacity-60 disabled:cursor-wait px-6 bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-fuchsia-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
+                              >
+                                <Shuffle className={`w-7 h-7 ${kingBooSpin ? 'animate-spin' : ''}`} />
+                                {kingBooSpin ? 'SHUFFLING...' : 'SHUFFLE RIVAL COINS'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={handleFinishKingBooShuffle}
+                                className="w-full h-full px-6 bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-yellow-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
+                              >
+                                <Crown className="w-7 h-7" />
+                                CLAIM SHUFFLE
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ) : (
-                        <div className="flex-1 min-h-0 flex flex-col gap-2">
-                          <div className="flex-1 min-h-[9rem] overflow-y-auto flex flex-col items-center lg:items-start justify-center gap-3">
+                        <div className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden">
+                          <div className="shrink-0 h-8 sm:h-9 flex items-center justify-center gap-2 min-w-0">
+                            <Crown className="w-6 h-6 sm:w-7 sm:h-7 text-fuchsia-300 shrink-0" />
+                            <h4 className="font-mario text-xl sm:text-2xl text-white text-shadow-mario leading-none truncate">
+                              {kingBooDieRoll !== null
+                                ? `STEAL ${kingBooDieRoll} FROM EVERY RIVAL!`
+                                : 'STEAL FROM EVERY RIVAL TEAM'}
+                            </h4>
+                          </div>
+                          <div className="flex-1 min-h-0 w-full p-1">
+                            <div
+                              className="grid gap-2.5 sm:gap-3 w-full h-full min-h-0"
+                              style={{
+                                gridTemplateColumns: `repeat(${booTargetColumns(eligibleOpponents.length)}, minmax(0, 1fr))`,
+                                gridAutoRows: '1fr',
+                              }}
+                            >
+                              {eligibleOpponents.map(opp => {
+                                const oppChar = CHARACTERS[opp.characterId];
+                                const afterCoins = kingBooDieRoll !== null ? opp.coins - kingBooDieRoll : opp.coins;
+                                return (
+                                  <div
+                                    key={opp.id}
+                                    className={`@container/cell relative w-full h-full min-h-0 rounded-2xl border-2 ${oppChar.bgColor} bg-opacity-80 text-white font-bold p-2 sm:p-3 flex flex-col items-center justify-evenly gap-1 overflow-hidden ${
+                                      kingBooDieRoll !== null
+                                        ? 'border-yellow-300 ring-4 ring-fuchsia-400 shadow-[0_0_24px_rgba(217,70,239,0.45)]'
+                                        : 'border-white/30'
+                                    }`}
+                                  >
+                                    {kingBooDieRoll !== null && (
+                                      <span className="absolute top-1.5 right-1.5 z-10 px-2 py-0.5 rounded-full bg-rose-600 border-2 border-yellow-300 font-mario text-sm sm:text-lg text-white leading-none shadow-lg">
+                                        −{kingBooDieRoll}
+                                      </span>
+                                    )}
+                                    <TeamAvatar
+                                      characterId={opp.characterId}
+                                      size="lg"
+                                      customUrl={opp.customImageUrl}
+                                      className="w-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] h-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] rounded-2xl ring-2 ring-white/60 shadow-lg shrink-0"
+                                    />
+                                    <span className="font-mario text-[clamp(1rem,min(13cqw,13cqh),1.85rem)] text-white text-shadow-mario leading-tight truncate w-full text-center shrink-0">
+                                      {opp.name}
+                                    </span>
+                                    <div
+                                      className={`w-full max-w-[14rem] min-h-[clamp(2.5rem,24cqh,4.5rem)] rounded-2xl bg-black/75 border-2 px-2.5 py-1 flex items-center justify-center gap-1.5 sm:gap-2 shadow-inner shrink-0 ${
+                                        kingBooDieRoll !== null ? 'border-yellow-300' : 'border-yellow-300/50'
+                                      }`}
+                                    >
+                                      {kingBooDieRoll !== null ? (
+                                        <>
+                                          <span className="font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums line-through decoration-rose-400 decoration-[3px] text-white/80">
+                                            {opp.coins}
+                                          </span>
+                                          <ArrowRight
+                                            className="w-[clamp(0.9rem,10cqw,1.5rem)] h-[clamp(0.9rem,10cqw,1.5rem)] text-fuchsia-200 shrink-0"
+                                            strokeWidth={3}
+                                            aria-hidden
+                                          />
+                                          <span
+                                            className={`font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums ${
+                                              afterCoins < 0 ? 'text-red-400' : 'text-yellow-300'
+                                            }`}
+                                          >
+                                            {afterCoins}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <MarioCoin size={eligibleOpponents.length <= 4 ? 'lg' : 'md'} />
+                                          <span
+                                            className={`font-mario text-[clamp(1.75rem,min(26cqw,28cqh),3.75rem)] leading-none tabular-nums text-shadow-mario ${
+                                              opp.coins < 0 ? 'text-red-400' : 'text-yellow-300'
+                                            }`}
+                                          >
+                                            {opp.coins}
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          <div className="shrink-0 w-full h-[9.5rem] sm:h-[10.5rem]">
                             <DiceRoller
+                              layout="horizontal"
                               title="Roll King Boo's Die!"
-                              subtitle={`Roll a 6-sided die to steal that exact number of coins from EACH of the ${eligibleOpponents.length} other teams!`}
+                              rollingTitle="Rolling for every rival..."
+                              rollButtonLabel="ROLL THE DIE!"
+                              rolledDetail={
+                                kingBooDieRoll !== null
+                                  ? `${currentTeam.name} +${kingBooDieRoll * eligibleOpponents.length} · Rivals −${kingBooDieRoll} each`
+                                  : undefined
+                              }
+                              confirmLabel={
+                                kingBooDieRoll !== null
+                                  ? `STEAL +${kingBooDieRoll * eligibleOpponents.length} COINS!`
+                                  : undefined
+                              }
+                              confirmIcon={<Crown className="w-6 h-6 shrink-0" />}
+                              onConfirm={handleFinishKingBooSteal}
                               themeColor="purple"
                               onRollComplete={val => setKingBooDieRoll(val)}
                             />
-                            {kingBooDieRoll !== null && (
-                              <p className="text-sm font-bold text-fuchsia-300">
-                                👑 King Boo will steal {kingBooDieRoll} coins from each rival team (+{kingBooDieRoll * eligibleOpponents.length} total)!
-                              </p>
-                            )}
-                          </div>
-                          <div className="shrink-0 h-[4.5rem] flex items-center justify-center lg:justify-start">
-                            {kingBooDieRoll !== null && (
-                              <button
-                                type="button"
-                                onClick={handleFinishKingBooSteal}
-                                className="px-8 py-3.5 bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white font-mario text-xl sm:text-2xl rounded-2xl shadow-xl border-2 border-fuchsia-300 flex items-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
-                              >
-                                <Crown className="w-6 h-6" />
-                                CLAIM KING BOO HEIST (+{kingBooDieRoll * eligibleOpponents.length} COINS)
-                              </button>
-                            )}
                           </div>
                         </div>
                       )
@@ -1257,22 +1323,27 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
 
                     {/* 3. BOWSER'S REVOLUTION: Swap coin totals with one other team */}
                     {selectedCard.type === 'bowser_revolution' && (
-                      <div className="bg-orange-950/80 rounded-2xl border border-orange-500/50 flex flex-col gap-2 p-2.5 min-h-0 flex-1">
-                        {!isClassicMode && (
-                          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 shrink-0">
-                            <TeamAvatar characterId={currentTeam.characterId} size="xl" customUrl={currentTeam.customImageUrl} />
-                            <CoinScore coins={currentTeam.coins} size="lg" />
-                          </div>
-                        )}
-                        <div className="flex items-center justify-center lg:justify-start gap-2 text-orange-200 shrink-0">
-                          <Flame className="w-6 h-6 text-orange-400" />
-                          <h4 className="font-mario text-xl sm:text-2xl text-white">SWAP WITH?</h4>
+                      <div className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden">
+                        <div className="shrink-0 h-8 sm:h-9 flex items-center justify-center gap-2 min-w-0">
+                          <Flame className="w-6 h-6 sm:w-7 sm:h-7 text-orange-400 shrink-0" />
+                          <h4 className="font-mario text-xl sm:text-2xl text-white text-shadow-mario leading-none truncate">
+                            {swapOpponent
+                              ? `SWAP WITH ${swapOpponent.name.toUpperCase()}!`
+                              : 'PICK A TEAM TO SWAP WITH'}
+                          </h4>
                         </div>
-                        <div className="flex-1 min-h-0 overflow-y-auto">
-                          <div className="flex flex-wrap items-start justify-center gap-2">
+                        <div className="flex-1 min-h-0 w-full p-1">
+                          <div
+                            className="grid gap-2.5 sm:gap-3 w-full h-full min-h-0"
+                            style={{
+                              gridTemplateColumns: `repeat(${booTargetColumns(eligibleOpponents.length)}, minmax(0, 1fr))`,
+                              gridAutoRows: '1fr',
+                            }}
+                          >
                             {eligibleOpponents.map(opp => {
                               const oppChar = CHARACTERS[opp.characterId];
                               const isSelected = swapTargetTeamId === opp.id;
+                              const hasSelection = swapTargetTeamId !== null;
                               return (
                                 <button
                                   key={opp.id}
@@ -1281,92 +1352,163 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                                     setSwapTargetTeamId(opp.id);
                                     sounds.playBowser();
                                   }}
-                                  className={`w-24 sm:w-28 rounded-xl border ${oppChar.bgColor} bg-opacity-70 text-white font-bold transition-all cursor-pointer flex flex-col items-center ${
-                                    isClassicMode ? 'p-2 gap-1' : 'p-3 gap-1.5'
-                                  } ${
-                                    isSelected ? 'border-yellow-300 ring-4 ring-orange-400 scale-105' : 'border-white/30 hover:scale-102'
+                                  className={`@container/cell relative w-full h-full min-h-0 rounded-2xl border-2 ${oppChar.bgColor} bg-opacity-80 text-white font-bold p-2 sm:p-3 flex flex-col items-center justify-evenly gap-1 overflow-hidden cursor-pointer transition-[opacity,filter,border-color,box-shadow] ${
+                                    isSelected
+                                      ? 'border-yellow-300 ring-4 ring-orange-400 shadow-[0_0_24px_rgba(251,146,60,0.5)] brightness-110'
+                                      : hasSelection
+                                      ? 'border-white/25 opacity-65 hover:opacity-95 hover:brightness-110'
+                                      : 'border-white/30 hover:border-yellow-200/80 hover:brightness-110'
                                   }`}
                                 >
+                                  {isSelected && (
+                                    <span
+                                      className="absolute top-1.5 right-1.5 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-orange-600 border-2 border-yellow-300 flex items-center justify-center shadow-lg"
+                                      aria-hidden
+                                    >
+                                      <ArrowRightLeft className="w-4 h-4 text-white" />
+                                    </span>
+                                  )}
                                   <TeamAvatar
                                     characterId={opp.characterId}
-                                    size={isClassicMode ? 'md' : 'lg'}
+                                    size="lg"
                                     customUrl={opp.customImageUrl}
+                                    className="w-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] h-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] rounded-2xl ring-2 ring-white/60 shadow-lg shrink-0"
                                   />
-                                  <span className="text-xs sm:text-sm font-black truncate w-full text-center">{opp.name}</span>
-                                  <CoinScore coins={opp.coins} />
+                                  <span className="font-mario text-[clamp(1rem,min(13cqw,13cqh),1.85rem)] text-white text-shadow-mario leading-tight truncate w-full text-center shrink-0">
+                                    {opp.name}
+                                  </span>
+                                  <div
+                                    className={`w-full max-w-[14rem] min-h-[clamp(2.5rem,24cqh,4.5rem)] rounded-2xl bg-black/75 border-2 px-2.5 py-1 flex items-center justify-center gap-1.5 sm:gap-2 shadow-inner shrink-0 ${
+                                      isSelected ? 'border-yellow-300' : 'border-yellow-300/50'
+                                    }`}
+                                  >
+                                    {isSelected ? (
+                                      <>
+                                        <span className="font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums line-through decoration-rose-400 decoration-[3px] text-white/80">
+                                          {opp.coins}
+                                        </span>
+                                        <ArrowRight
+                                          className="w-[clamp(0.9rem,10cqw,1.5rem)] h-[clamp(0.9rem,10cqw,1.5rem)] text-orange-300 shrink-0"
+                                          strokeWidth={3}
+                                          aria-hidden
+                                        />
+                                        <span
+                                          className={`font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums ${
+                                            currentTeam.coins < 0 ? 'text-red-400' : 'text-yellow-300'
+                                          }`}
+                                        >
+                                          {currentTeam.coins}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <MarioCoin size={eligibleOpponents.length <= 4 ? 'lg' : 'md'} />
+                                        <span
+                                          className={`font-mario text-[clamp(1.75rem,min(26cqw,28cqh),3.75rem)] leading-none tabular-nums text-shadow-mario ${
+                                            opp.coins < 0 ? 'text-red-400' : 'text-yellow-300'
+                                          }`}
+                                        >
+                                          {opp.coins}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
                                 </button>
                               );
                             })}
                           </div>
                         </div>
 
-                        <div className="shrink-0 min-h-[7.25rem] flex flex-col items-center justify-center gap-2">
-                          {swapOpponent && (
-                          <div className="flex flex-col items-center gap-2 w-full">
-                            <div className="p-2 bg-black/60 rounded-xl border border-orange-400/60 flex items-center gap-2 sm:gap-3">
-                              <TeamAvatar characterId={currentTeam.characterId} size="md" customUrl={currentTeam.customImageUrl} />
-                              <CoinScore coins={currentTeam.coins} />
-                              <ArrowRightLeft className="w-6 h-6 text-yellow-300 animate-pulse" />
-                              <TeamAvatar characterId={swapOpponent.characterId} size="md" customUrl={swapOpponent.customImageUrl} />
-                              <CoinScore coins={swapOpponent.coins} />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={handleFinishBowserRevolution}
-                              className={`bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white font-mario rounded-2xl shadow-xl border-2 border-orange-300 flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95 ${
-                                isClassicMode
-                                  ? 'w-full px-4 py-3 text-lg sm:text-xl'
-                                  : 'px-8 py-3.5 text-xl sm:text-2xl'
-                              }`}
-                            >
-                              <Flame className="w-6 h-6" />
-                              {isClassicMode ? 'SWAP — ROUND OVER' : 'SWAP!'}
-                            </button>
-                          </div>
-                          )}
+                        <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
+                          <button
+                            type="button"
+                            disabled={!swapOpponent}
+                            onClick={handleFinishBowserRevolution}
+                            className="w-full h-full disabled:opacity-50 disabled:cursor-not-allowed px-6 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-orange-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
+                          >
+                            <Flame className="w-7 h-7 shrink-0" />
+                            {swapOpponent
+                              ? isClassicMode
+                                ? `SWAP WITH ${swapOpponent.name.toUpperCase()} — ROUND OVER`
+                                : `SWAP WITH ${swapOpponent.name.toUpperCase()}!`
+                              : '1. PICK A TEAM ABOVE'}
+                          </button>
                         </div>
                       </div>
                     )}
 
                     {/* 4. BOWSER'S FURY: -5 Coins to Each Other Team */}
                     {selectedCard.type === 'bowser_fury' && (
-                      <div className="bg-red-950/90 rounded-2xl border border-red-500/60 flex flex-col gap-2 p-2.5 min-h-0 flex-1">
-                        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 shrink-0">
-                          <Flame className="w-7 h-7 text-red-500 animate-pulse" />
-                          <h4 className="font-mario text-3xl sm:text-4xl text-white">RIVALS −5</h4>
+                      <div className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden">
+                        <div className="shrink-0 h-8 sm:h-9 flex items-center justify-center gap-2 min-w-0">
+                          <Flame className="w-6 h-6 sm:w-7 sm:h-7 text-red-500 animate-pulse shrink-0" />
+                          <h4 className="font-mario text-xl sm:text-2xl text-white text-shadow-mario leading-none truncate">
+                            EVERY RIVAL LOSES 5 COINS!
+                          </h4>
                           {isClassicMode && (
-                            <span className="px-2.5 py-1 rounded-full bg-red-600 text-white text-[0.625rem] font-black uppercase tracking-widest">
+                            <span className="px-2.5 py-1 rounded-full bg-red-600 border border-yellow-300 text-white text-[0.625rem] font-black uppercase tracking-widest shrink-0">
                               Round over
                             </span>
                           )}
                         </div>
-                        <div className="flex-1 min-h-0 overflow-y-auto">
-                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                        <div className="flex-1 min-h-0 w-full p-1">
+                          <div
+                            className="grid gap-2.5 sm:gap-3 w-full h-full min-h-0"
+                            style={{
+                              gridTemplateColumns: `repeat(${booTargetColumns(eligibleOpponents.length)}, minmax(0, 1fr))`,
+                              gridAutoRows: '1fr',
+                            }}
+                          >
                             {eligibleOpponents.map(opp => {
                               const oppChar = CHARACTERS[opp.characterId];
+                              const afterCoins = opp.coins - 5;
                               return (
                                 <div
                                   key={opp.id}
-                                  className={`p-3 rounded-xl border ${oppChar.bgColor} bg-opacity-70 border-red-400/50 text-white flex flex-col items-center gap-1.5`}
+                                  className={`@container/cell relative w-full h-full min-h-0 rounded-2xl border-2 ${oppChar.bgColor} bg-opacity-80 border-red-400/70 ring-2 ring-red-500/40 text-white font-bold p-2 sm:p-3 flex flex-col items-center justify-evenly gap-1 overflow-hidden`}
                                 >
-                                  <TeamAvatar characterId={opp.characterId} size="lg" customUrl={opp.customImageUrl} />
-                                  <span className="text-sm font-black truncate w-full text-center">{opp.name}</span>
-                                  <span className="font-mario text-2xl text-red-400 bg-black/60 px-3 py-1 rounded-full border border-red-500/60">
+                                  <span className="absolute top-1.5 right-1.5 z-10 px-2 py-0.5 rounded-full bg-red-600 border-2 border-yellow-300 font-mario text-sm sm:text-lg text-white leading-none shadow-lg">
                                     −5
                                   </span>
+                                  <TeamAvatar
+                                    characterId={opp.characterId}
+                                    size="lg"
+                                    customUrl={opp.customImageUrl}
+                                    className="w-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] h-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] rounded-2xl ring-2 ring-white/60 shadow-lg shrink-0"
+                                  />
+                                  <span className="font-mario text-[clamp(1rem,min(13cqw,13cqh),1.85rem)] text-white text-shadow-mario leading-tight truncate w-full text-center shrink-0">
+                                    {opp.name}
+                                  </span>
+                                  <div className="w-full max-w-[14rem] min-h-[clamp(2.5rem,24cqh,4.5rem)] rounded-2xl bg-black/75 border-2 border-red-400/70 px-2.5 py-1 flex items-center justify-center gap-1.5 sm:gap-2 shadow-inner shrink-0">
+                                    <span className="font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums line-through decoration-rose-400 decoration-[3px] text-white/80">
+                                      {opp.coins}
+                                    </span>
+                                    <ArrowRight
+                                      className="w-[clamp(0.9rem,10cqw,1.5rem)] h-[clamp(0.9rem,10cqw,1.5rem)] text-red-300 shrink-0"
+                                      strokeWidth={3}
+                                      aria-hidden
+                                    />
+                                    <span
+                                      className={`font-mario text-[clamp(1.15rem,min(17cqw,22cqh),2.4rem)] leading-none tabular-nums ${
+                                        afterCoins < 0 ? 'text-red-400' : 'text-yellow-300'
+                                      }`}
+                                    >
+                                      {afterCoins}
+                                    </span>
+                                  </div>
                                 </div>
                               );
                             })}
                           </div>
                         </div>
-                        <div className="shrink-0 flex justify-center lg:justify-start pt-2">
+                        <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
                           <button
                             type="button"
                             onClick={handleFinishBowserFury}
-                            className="px-8 py-3.5 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-mario text-xl sm:text-2xl rounded-2xl shadow-xl border-2 border-red-300 flex items-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
+                            className="w-full h-full px-6 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-red-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
                           >
-                            <Flame className="w-6 h-6" />
-                            {isClassicMode ? '−5 — ROUND OVER' : '−5!'}
+                            <Flame className="w-7 h-7" />
+                            {isClassicMode ? 'RIVALS −5 — ROUND OVER' : 'APPLY RIVALS −5!'}
                           </button>
                         </div>
                       </div>
@@ -1374,19 +1516,27 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
 
                     {/* 5b. BLOOPER: Ink a rival so their next coin card pays 1 */}
                     {selectedCard.type === 'blooper' && (
-                      <div className="bg-indigo-950/85 rounded-2xl border border-indigo-400/50 flex flex-col gap-2 p-2.5 min-h-0 flex-1">
-                        <div className="flex items-center justify-center gap-2 text-indigo-100 shrink-0">
-                          <Droplets className="w-6 h-6 text-indigo-300" />
-                          <h4 className="font-mario text-lg sm:text-2xl text-white leading-tight">Which team gets inked?</h4>
+                      <div className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden">
+                        <div className="shrink-0 h-8 sm:h-9 flex items-center justify-center gap-2 min-w-0">
+                          <Droplets className="w-6 h-6 sm:w-7 sm:h-7 text-indigo-300 shrink-0" />
+                          <h4 className="font-mario text-xl sm:text-2xl text-white text-shadow-mario leading-none truncate">
+                            {blooperTarget
+                              ? `INK ${blooperTarget.name.toUpperCase()}! (NEXT CARD = +1)`
+                              : 'PICK A TEAM TO INK (NEXT CARD = +1)'}
+                          </h4>
                         </div>
-                        <p className="text-xs sm:text-sm font-bold text-indigo-100/90 shrink-0">
-                          Next coin card = <span className="font-mario text-yellow-300">+1</span>
-                        </p>
-                        <div className="flex-1 min-h-0 overflow-y-auto">
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-stretch">
+                        <div className="flex-1 min-h-0 w-full p-1">
+                          <div
+                            className="grid gap-2.5 sm:gap-3 w-full h-full min-h-0"
+                            style={{
+                              gridTemplateColumns: `repeat(${booTargetColumns(eligibleOpponents.length)}, minmax(0, 1fr))`,
+                              gridAutoRows: '1fr',
+                            }}
+                          >
                             {eligibleOpponents.map(opp => {
                               const oppChar = CHARACTERS[opp.characterId];
                               const isSelected = blooperTargetTeamId === opp.id;
+                              const hasSelection = blooperTargetTeamId !== null;
                               return (
                                 <button
                                   key={opp.id}
@@ -1395,15 +1545,17 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                                     setBlooperTargetTeamId(opp.id);
                                     sounds.playBlooper();
                                   }}
-                                  className={`relative h-full w-full rounded-xl border ${oppChar.bgColor} bg-opacity-70 text-white font-bold cursor-pointer flex flex-col items-center ${
-                                    isClassicMode ? 'p-2 gap-1' : 'p-3 gap-1.5'
-                                  } ${
-                                    isSelected ? 'border-yellow-300 ring-4 ring-indigo-400' : 'border-white/30 hover:brightness-110'
+                                  className={`@container/cell relative w-full h-full min-h-0 rounded-2xl border-2 ${oppChar.bgColor} bg-opacity-80 text-white font-bold p-2 sm:p-3 flex flex-col items-center justify-evenly gap-1 overflow-hidden cursor-pointer transition-[opacity,filter,border-color,box-shadow] ${
+                                    isSelected
+                                      ? 'border-yellow-300 ring-4 ring-indigo-400 shadow-[0_0_24px_rgba(99,102,241,0.5)] brightness-110'
+                                      : hasSelection
+                                      ? 'border-white/25 opacity-65 hover:opacity-95 hover:brightness-110'
+                                      : 'border-white/30 hover:border-yellow-200/80 hover:brightness-110'
                                   }`}
                                 >
                                   {isSelected && (
                                     <span
-                                      className="absolute top-1 right-1 z-10 w-7 h-7 rounded-full overflow-hidden border-2 border-indigo-100 shadow-[0_0_10px_rgba(99,102,241,0.8)] pointer-events-none"
+                                      className="absolute top-1.5 right-1.5 z-10 w-8 h-8 rounded-full overflow-hidden border-2 border-yellow-300 shadow-[0_0_12px_rgba(99,102,241,0.85)] pointer-events-none"
                                       aria-hidden
                                     >
                                       <img
@@ -1415,68 +1567,89 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                                   )}
                                   <TeamAvatar
                                     characterId={opp.characterId}
-                                    size={isClassicMode ? 'md' : 'lg'}
+                                    size="lg"
                                     customUrl={opp.customImageUrl}
+                                    className="w-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] h-[clamp(2.75rem,min(34cqw,32cqh),5.5rem)] rounded-2xl ring-2 ring-white/60 shadow-lg shrink-0"
                                   />
-                                  <span className="text-xs sm:text-sm font-black truncate w-full text-center">{opp.name}</span>
-                                  <CoinScore coins={opp.coins} />
+                                  <span className="font-mario text-[clamp(1rem,min(13cqw,13cqh),1.85rem)] text-white text-shadow-mario leading-tight truncate w-full text-center shrink-0">
+                                    {opp.name}
+                                  </span>
+                                  <div
+                                    className={`w-full max-w-[14rem] min-h-[clamp(2.5rem,24cqh,4.5rem)] rounded-2xl bg-black/75 border-2 px-2.5 py-1 flex items-center justify-center gap-1.5 sm:gap-2 shadow-inner shrink-0 ${
+                                      isSelected ? 'border-yellow-300' : 'border-yellow-300/50'
+                                    }`}
+                                  >
+                                    <MarioCoin size={eligibleOpponents.length <= 4 ? 'lg' : 'md'} />
+                                    <span
+                                      className={`font-mario text-[clamp(1.75rem,min(26cqw,28cqh),3.75rem)] leading-none tabular-nums text-shadow-mario ${
+                                        opp.coins < 0 ? 'text-red-400' : 'text-yellow-300'
+                                      }`}
+                                    >
+                                      {opp.coins}
+                                    </span>
+                                  </div>
                                 </button>
                               );
                             })}
                           </div>
                         </div>
-                        <div className="h-[3.75rem] shrink-0 flex items-center justify-center">
-                          {blooperTarget && (
+                        <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
                           <button
                             type="button"
+                            disabled={!blooperTarget}
                             onClick={handleFinishBlooper}
-                            className={`bg-gradient-to-r from-indigo-600 to-blue-700 hover:from-indigo-500 hover:to-blue-600 text-white font-mario rounded-2xl shadow-xl border-2 border-indigo-200 flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95 ${
-                              isClassicMode ? 'w-full px-4 py-3 text-lg sm:text-xl' : 'px-8 py-3.5 text-xl sm:text-2xl'
-                            }`}
+                            className="w-full h-full disabled:opacity-50 disabled:cursor-not-allowed px-6 bg-gradient-to-r from-indigo-600 to-blue-700 hover:from-indigo-500 hover:to-blue-600 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-indigo-200 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
                           >
-                            <Droplets className="w-6 h-6" />
-                            INK {blooperTarget.name.toUpperCase()}
+                            <Droplets className="w-7 h-7 shrink-0" />
+                            {blooperTarget ? `INK ${blooperTarget.name.toUpperCase()}!` : '1. PICK A TEAM ABOVE'}
                           </button>
-                          )}
                         </div>
                       </div>
                     )}
 
                     {/* 5. POW BLOCK: Equalize to Highest or Lowest */}
                     {(selectedCard.type === 'pow_block' || selectedCard.type === 'hidden_block') && (
-                      <div className="p-4 bg-blue-950/80 rounded-2xl border border-blue-400/60 space-y-3">
-                        <div className="flex items-center justify-center lg:justify-start gap-2 text-blue-200">
-                          <BoxSelect className="w-6 h-6 text-blue-300" />
-                          <h4 className="font-mario text-xl sm:text-2xl text-white">
-                            Seismic POW Block Equalization!
+                      <div className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden">
+                        <div className="shrink-0 h-8 sm:h-9 flex items-center justify-center gap-2 min-w-0">
+                          <BoxSelect className="w-6 h-6 sm:w-7 sm:h-7 text-blue-300 shrink-0" />
+                          <h4 className="font-mario text-xl sm:text-2xl text-white text-shadow-mario leading-none truncate">
+                            {powChoice
+                              ? `EQUALIZE EVERYONE TO ${powChoice === 'highest' ? maxCoins : minCoins}!`
+                              : 'EQUALIZE ALL TEAMS TO…'}
                           </h4>
                         </div>
-                        <p className="text-xs sm:text-sm text-blue-100 text-center lg:text-left">
-                          Choose whether to equalize all teams' coins to the <strong>HIGHEST</strong> or <strong>LOWEST</strong> score on the board:
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="flex-1 min-h-0 w-full p-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <button
                             type="button"
                             onClick={() => {
                               setPowChoice('highest');
                               sounds.playPowBlock();
                             }}
-                            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                            className={`@container/cell relative w-full h-full min-h-0 rounded-2xl border-2 bg-gradient-to-br from-emerald-800 to-green-700 text-white p-4 flex flex-col items-center justify-evenly gap-2 cursor-pointer transition-[opacity,filter,border-color,box-shadow] ${
                               powChoice === 'highest'
-                                ? 'bg-gradient-to-r from-emerald-700 to-green-600 border-emerald-300 ring-4 ring-emerald-400 shadow-xl'
-                                : 'bg-slate-900/80 border-slate-700 hover:border-emerald-400/60'
+                                ? 'border-yellow-300 ring-4 ring-emerald-400 shadow-[0_0_28px_rgba(52,211,153,0.45)] brightness-110'
+                                : powChoice
+                                ? 'border-white/25 opacity-60 hover:opacity-95 hover:brightness-110'
+                                : 'border-emerald-300/60 hover:border-yellow-200 hover:brightness-110'
                             }`}
                           >
-                            <div className="w-12 h-12 rounded-xl bg-emerald-500/30 border border-emerald-300 flex items-center justify-center shrink-0">
-                              <TrendingUp className="w-7 h-7 text-emerald-300" />
+                            {powChoice === 'highest' && (
+                              <span className="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-emerald-500 border-2 border-yellow-300 flex items-center justify-center shadow-lg">
+                                <Check className="w-5 h-5 text-white" strokeWidth={3} />
+                              </span>
+                            )}
+                            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-black/35 border-2 border-emerald-200/70 flex items-center justify-center shadow-lg">
+                              <TrendingUp className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-200" />
                             </div>
-                            <div>
-                              <span className="font-mario text-lg sm:text-xl text-white block">Equalize to HIGHEST</span>
-                              <span className="text-xs text-emerald-200">
-                                Set every team to <strong>{maxCoins} Coins</strong>
+                            <span className="font-mario text-[clamp(1.5rem,min(12cqw,12cqh),2.75rem)] text-white text-shadow-mario leading-tight text-center">
+                              HIGHEST
+                            </span>
+                            <div className="w-full max-w-[16rem] min-h-[4rem] rounded-2xl bg-black/75 border-2 border-yellow-300/70 px-4 py-2 flex items-center justify-center gap-2 shadow-inner">
+                              <MarioCoin size="lg" />
+                              <span className="font-mario text-[clamp(2rem,min(22cqw,22cqh),3.75rem)] leading-none tabular-nums text-yellow-300 text-shadow-mario">
+                                {maxCoins}
                               </span>
                             </div>
-                            {powChoice === 'highest' && <Check className="w-6 h-6 text-emerald-200 ml-auto" />}
                           </button>
 
                           <button
@@ -1485,64 +1658,94 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                               setPowChoice('lowest');
                               sounds.playPowBlock();
                             }}
-                            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                            className={`@container/cell relative w-full h-full min-h-0 rounded-2xl border-2 bg-gradient-to-br from-red-900 to-rose-700 text-white p-4 flex flex-col items-center justify-evenly gap-2 cursor-pointer transition-[opacity,filter,border-color,box-shadow] ${
                               powChoice === 'lowest'
-                                ? 'bg-gradient-to-r from-red-800 to-rose-700 border-red-300 ring-4 ring-red-400 shadow-xl'
-                                : 'bg-slate-900/80 border-slate-700 hover:border-red-400/60'
+                                ? 'border-yellow-300 ring-4 ring-red-400 shadow-[0_0_28px_rgba(248,113,113,0.45)] brightness-110'
+                                : powChoice
+                                ? 'border-white/25 opacity-60 hover:opacity-95 hover:brightness-110'
+                                : 'border-red-300/60 hover:border-yellow-200 hover:brightness-110'
                             }`}
                           >
-                            <div className="w-12 h-12 rounded-xl bg-red-500/30 border border-red-300 flex items-center justify-center shrink-0">
-                              <TrendingDown className="w-7 h-7 text-red-300" />
+                            {powChoice === 'lowest' && (
+                              <span className="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-red-600 border-2 border-yellow-300 flex items-center justify-center shadow-lg">
+                                <Check className="w-5 h-5 text-white" strokeWidth={3} />
+                              </span>
+                            )}
+                            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-black/35 border-2 border-red-200/70 flex items-center justify-center shadow-lg">
+                              <TrendingDown className="w-10 h-10 sm:w-12 sm:h-12 text-red-200" />
                             </div>
-                            <div>
-                              <span className="font-mario text-lg sm:text-xl text-white block">Equalize to LOWEST</span>
-                              <span className="text-xs text-red-200">
-                                Set every team to <strong>{minCoins} Coins</strong>
+                            <span className="font-mario text-[clamp(1.5rem,min(12cqw,12cqh),2.75rem)] text-white text-shadow-mario leading-tight text-center">
+                              LOWEST
+                            </span>
+                            <div className="w-full max-w-[16rem] min-h-[4rem] rounded-2xl bg-black/75 border-2 border-yellow-300/70 px-4 py-2 flex items-center justify-center gap-2 shadow-inner">
+                              <MarioCoin size="lg" />
+                              <span className="font-mario text-[clamp(2rem,min(22cqw,22cqh),3.75rem)] leading-none tabular-nums text-yellow-300 text-shadow-mario">
+                                {minCoins}
                               </span>
                             </div>
-                            {powChoice === 'lowest' && <Check className="w-6 h-6 text-red-200 ml-auto" />}
                           </button>
                         </div>
 
-                        {powChoice && (
-                          <div className="pt-2 flex justify-center lg:justify-start">
-                            <button
-                              type="button"
-                              onClick={handleFinishPowBlock}
-                              className="px-8 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-mario text-xl sm:text-2xl rounded-2xl shadow-xl border-2 border-blue-300 flex items-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
-                            >
-                              <BoxSelect className="w-6 h-6" />
-                              APPLY POW BLOCK ({powChoice.toUpperCase()}: {powChoice === 'highest' ? maxCoins : minCoins} COINS)
-                            </button>
-                          </div>
-                        )}
+                        <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
+                          <button
+                            type="button"
+                            disabled={!powChoice}
+                            onClick={handleFinishPowBlock}
+                            className="w-full h-full disabled:opacity-50 disabled:cursor-not-allowed px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-blue-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
+                          >
+                            <BoxSelect className="w-7 h-7 shrink-0" />
+                            {powChoice
+                              ? `APPLY POW (${powChoice.toUpperCase()}: ${powChoice === 'highest' ? maxCoins : minCoins})`
+                              : '1. PICK HIGHEST OR LOWEST ABOVE'}
+                          </button>
+                        </div>
                       </div>
                     )}
 
                     {selectedCard.type === 'mystery_blocks' && (
-                      <div className="flex-1 min-h-0 w-full flex items-center justify-center">
-                        <button
-                          type="button"
-                          onClick={handleFinishStandard}
-                          className="px-8 py-4 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-mario text-xl sm:text-2xl rounded-2xl shadow-xl border-2 border-yellow-200 flex items-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
-                        >
-                          <BoxSelect className="w-6 h-6" />
-                          HIT THE MYSTERY BLOCKS
-                        </button>
+                      <div className="flex-1 min-h-0 w-full flex flex-col gap-3">
+                        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3">
+                          <span className="font-mario text-[clamp(3.25rem,18cqh,6.5rem)] leading-none text-yellow-300 text-shadow-mario drop-shadow-[0_0_32px_rgba(250,204,21,0.5)]">
+                            ? ? ?
+                          </span>
+                          <p className="font-mario text-xl sm:text-2xl text-amber-100 text-center">
+                            Pick 1 of 3 Mystery Blocks!
+                          </p>
+                        </div>
+                        <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
+                          <button
+                            type="button"
+                            onClick={handleFinishStandard}
+                            className="w-full h-full px-8 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-yellow-200 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
+                          >
+                            <BoxSelect className="w-7 h-7" />
+                            HIT THE MYSTERY BLOCKS
+                          </button>
+                        </div>
                       </div>
                     )}
 
                     {isClassicMode &&
                       (selectedCard.type === 'super_star_x2' || selectedCard.type === 'mushroom_x2') && (
-                      <div className="flex-1 min-h-0 w-full flex items-center justify-center">
-                        <button
-                          type="button"
-                          onClick={handleFinishStandard}
-                          className="px-8 py-4 bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 text-white font-mario text-xl sm:text-2xl rounded-2xl shadow-xl border-2 border-yellow-300 flex items-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
-                        >
-                          <Zap className="w-6 h-6" />
-                          PICK A SUPER CARD
-                        </button>
+                      <div className="flex-1 min-h-0 w-full flex flex-col gap-3">
+                        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3">
+                          <span className="font-mario text-[clamp(4rem,22cqh,8rem)] leading-none text-yellow-300 text-shadow-mario drop-shadow-[0_0_38px_rgba(250,204,21,0.6)]">
+                            ×2
+                          </span>
+                          <p className="font-mario text-xl sm:text-2xl text-rose-100 text-center">
+                            Double Your Next Coin Card!
+                          </p>
+                        </div>
+                        <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
+                          <button
+                            type="button"
+                            onClick={handleFinishStandard}
+                            className="w-full h-full px-8 bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-yellow-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
+                          >
+                            <Zap className="w-7 h-7" />
+                            PICK A SUPER CARD
+                          </button>
+                        </div>
                       </div>
                     )}
 
@@ -1550,44 +1753,23 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                     {isStandardRevealCard(selectedCard.type) &&
                       !(isClassicMode &&
                         (selectedCard.type === 'super_star_x2' || selectedCard.type === 'mushroom_x2')) && (
-                      isClassicMode ? (
-                        <div className="flex-1 min-h-0 w-full flex flex-col">
-                          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2">
-                            <EffectHero card={selectedCard} mushroomBoost={mushroomBoost} bloopered={blooperedPayout} />
-                          </div>
-                          <div className="mt-auto shrink-0 h-[4.5rem] flex items-center">
-                            {inkClaimReady && (
-                            <button
-                              type="button"
-                              onClick={handleFinishStandard}
-                              className="w-full px-8 py-4 bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-400 hover:to-green-300 hover:shadow-[0_0_28px_rgba(52,211,153,0.5)] text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-emerald-300/70 flex items-center justify-center gap-2 cursor-pointer"
-                            >
-                              <Sparkles className="w-7 h-7" />
-                              {selectedCard.type === 'gold_star' ? 'CLAIM — ROUND OVER' : 'CLAIM'}
-                            </button>
-                            )}
-                          </div>
+                      <div className="flex-1 min-h-0 w-full flex flex-col gap-3">
+                        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2">
+                          <EffectHero card={selectedCard} mushroomBoost={isClassicMode ? mushroomBoost : false} bloopered={isClassicMode ? blooperedPayout : false} />
                         </div>
-                      ) : (
-                        <div className="flex-1 flex flex-col items-center justify-center gap-5">
-                          {selectedCard.coins > 0 && (
-                            <div className="inline-flex items-center gap-3">
-                              <span className="font-mario text-5xl sm:text-6xl text-yellow-300 leading-none">
-                                +{selectedCard.coins}
-                              </span>
-                              <MarioCoin size="xl" />
-                            </div>
-                          )}
+                        <div className="mt-auto shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
+                          {(!isClassicMode || inkClaimReady) && (
                           <button
                             type="button"
                             onClick={handleFinishStandard}
-                            className="px-8 py-4 bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-500 hover:to-green-400 text-white font-mario text-xl sm:text-2xl rounded-2xl shadow-xl border-2 border-emerald-300/70 flex items-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
+                            className="w-full h-full px-8 bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-400 hover:to-green-300 hover:shadow-[0_0_28px_rgba(52,211,153,0.5)] text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-emerald-300/70 flex items-center justify-center gap-3 cursor-pointer"
                           >
-                            <Sparkles className="w-6 h-6" />
-                            CLAIM
+                            <Sparkles className="w-7 h-7" />
+                            {isClassicMode && selectedCard.type === 'gold_star' ? 'CLAIM — ROUND OVER' : 'CLAIM'}
                           </button>
+                          )}
                         </div>
-                      )
+                      </div>
                     )}
                   </div>
                 </div>

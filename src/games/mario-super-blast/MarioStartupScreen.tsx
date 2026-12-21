@@ -408,21 +408,21 @@ export const MarioStartupScreen: React.FC<MarioStartupScreenProps> = ({
                 })}
               </div>
 
-              {/* Live 8-Character Crew Preview Strip */}
-              <div className="flex-1 min-h-0 rounded-2xl bg-slate-950/60 border border-white/10 p-2.5 sm:p-3 flex flex-col justify-center">
-                <div className="grid grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3 items-center justify-items-center">
+              {/* Live 8-Character Crew Preview Grid */}
+              <div className="flex-1 min-h-0 rounded-2xl bg-slate-950/60 border border-white/10 p-3 sm:p-4 overflow-hidden">
+                <div className="grid grid-cols-2 sm:grid-cols-4 auto-rows-fr gap-2.5 sm:gap-4 h-full min-h-0">
                   {CHARACTER_LIST.map(char => (
                     <div
                       key={char.id}
-                      className="flex flex-col items-center gap-1.5 w-full min-w-0"
+                      className="@container/crew flex flex-col items-center justify-center gap-1.5 sm:gap-2 min-w-0 min-h-0 h-full w-full rounded-2xl bg-slate-900/50 border border-white/10 p-2 sm:p-2.5"
                     >
                       <TeamAvatar
                         characterId={char.id}
                         themeOverride={characterTheme}
-                        size="xl"
-                        className="w-[clamp(3.25rem,11vh,6.75rem)] h-[clamp(3.25rem,11vh,6.75rem)] rounded-2xl ring-2 ring-white/40 shadow-lg"
+                        size="2xl"
+                        className="w-[clamp(4rem,min(72cqw,76cqh),13rem)] h-[clamp(4rem,min(72cqw,76cqh),13rem)] rounded-2xl sm:rounded-3xl ring-2 ring-white/40 shadow-xl shrink-0"
                       />
-                      <span className="text-[0.6875rem] sm:text-xs font-bold text-slate-200 truncate max-w-full">
+                      <span className="font-mario text-[clamp(0.75rem,min(10cqw,11cqh),1.15rem)] tracking-wide text-slate-100 text-shadow-mario truncate max-w-full shrink-0 leading-none">
                         {char.name}
                       </span>
                     </div>

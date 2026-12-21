@@ -64,8 +64,6 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
 }: ClassicRoundModalProps) {
   const [answerRevealed, setAnswerRevealed] = useState(isRoundOver);
   const [showScrambledClue, setShowScrambledClue] = useState(false);
-  /** Host can pin the tray open; otherwise it appears when a team is selected. */
-  const [cardTrayPinned, setCardTrayPinned] = useState(false);
   const cardTrayRef = useRef<HTMLDivElement>(null);
 
   const scrambledChars = useMemo(() => {
@@ -122,8 +120,6 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
     Boolean(selectedTeamId) &&
     !selectedAlreadyDrew &&
     !isRoundOver;
-  const anyCardClaimed = useMemo(() => slots.some(s => Boolean(s.claimedByTeamId)), [slots]);
-  const showCardTray = isRoundOver || Boolean(selectedTeamId) || cardTrayPinned || anyCardClaimed;
   const cardsActionLit = Boolean(selectedTeamId) && !selectedAlreadyDrew && !isRoundOver;
 
   // One reveal control per question, placed with the answer (choice questions only)
@@ -402,18 +398,15 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                 disabled={isRoundOver}
                 onClick={() => {
                   sounds.playClick();
-                  setCardTrayPinned(true);
                   requestAnimationFrame(() => {
                     cardTrayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                   });
                 }}
-                aria-label="Show mystery cards"
+                aria-label="Scroll to mystery cards"
                 className={`rounded-2xl border-2 py-2.5 sm:py-3 font-mario text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-all ${
                   cardsActionLit
                     ? 'bg-amber-500 hover:bg-amber-400 border-yellow-200 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.45)] cursor-pointer animate-pulse'
-                    : showCardTray
-                    ? 'bg-amber-800/70 hover:bg-amber-700 border-amber-400/50 text-amber-100 cursor-pointer'
-                    : 'bg-slate-800 hover:bg-slate-700 border-white/20 text-slate-200 cursor-pointer'
+                    : 'bg-amber-800/70 hover:bg-amber-700 border-amber-400/50 text-amber-100 cursor-pointer'
                 }`}
               >
                 <Layers className="w-4 h-4" />
@@ -617,115 +610,99 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
             )}
           </div>
 
-          {/* Cards Section — gated until a winner is selected (or host pins via Cards) */}
+          {/* Cards Section — always visible (persistent) */}
           <div
             ref={cardTrayRef}
             className="mt-auto rounded-3xl bg-black/35 border-t-2 border-t-amber-300/40 border-x border-b border-white/10 p-3 sm:p-4 flex flex-col shrink-0"
           >
-            {showCardTray ? (
-              <>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-mario text-xs sm:text-sm text-yellow-300">
-                    {selectedTeam
-                      ? `${selectedTeam.name} — Pick your Mystery Card!`
-                      : isRoundOver
-                      ? 'All Mystery Cards in this round:'
-                      : 'Mystery Cards'}
-                  </span>
-                </div>
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-mario text-xs sm:text-sm text-yellow-300">
+                {selectedTeam
+                  ? `${selectedTeam.name} — Pick your Mystery Card!`
+                  : isRoundOver
+                  ? 'All Mystery Cards in this round:'
+                  : 'Mystery Cards — select a team to pick'}
+              </span>
+            </div>
 
-                <div className="flex items-center justify-center">
-                  <div
-                    className={`grid gap-2 sm:gap-2.5 w-full ${
-                      slots.length >= 8
-                        ? 'grid-cols-4 sm:grid-cols-8 max-w-4xl'
-                        : slots.length === 7
-                        ? 'grid-cols-4 sm:grid-cols-7 max-w-4xl'
-                        : 'grid-cols-3 sm:grid-cols-6 max-w-3xl'
-                    }`}
-                  >
-                    {slots.map((slot, idx) => {
-                      const claimedTeam = slot.claimedByTeamId ? teamsMap.get(slot.claimedByTeamId) ?? null : null;
-                      const canPick = Boolean(selectedTeamId) && !slot.claimedByTeamId && !isRoundOver;
-                      const previewUnclaimed = Boolean(testGame && slot.card && !slot.claimedByTeamId);
-
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          disabled={!canPick}
-                          onClick={() => canPick && onPickSlot(idx)}
-                          className={`relative aspect-[2/3] w-full rounded-2xl border-2 overflow-hidden transition-all select-none ${
-                            slot.claimedByTeamId
-                              ? 'border-white/30 cursor-default opacity-90'
-                              : canPick
-                              ? 'border-amber-300 cursor-pointer hover:scale-105 hover:brightness-110 shadow-lg'
-                              : 'border-white/15 opacity-60 cursor-not-allowed'
-                          }`}
-                        >
-                          {slot.claimedByTeamId && slot.card ? (
-                            <div className="absolute inset-0 bg-gradient-to-b from-slate-800 to-slate-950 flex flex-col items-center justify-between p-1.5 sm:p-2 text-center">
-                              <span className="font-mario text-[0.5313rem] sm:text-[0.625rem] md:text-xs text-yellow-200 leading-tight line-clamp-2">
-                                {slot.card.title}
-                              </span>
-                              {(slot.card.type === 'gold_star' ||
-                                slot.card.type === 'bowser_revolution' ||
-                                slot.card.type === 'bowser_fury') && (
-                                <span className="text-[0.4688rem] sm:text-[0.5rem] font-black uppercase tracking-wider text-rose-300 bg-rose-950/80 px-1.5 py-0.5 rounded-full border border-rose-400/40">
-                                  Round Over
-                                </span>
-                              )}
-                              {claimedTeam && (
-                                <div className="flex flex-col items-center justify-center gap-0.5 mt-auto min-w-0 max-w-full">
-                                  <TeamAvatar
-                                    characterId={claimedTeam.characterId}
-                                    size="xs"
-                                    customUrl={claimedTeam.customImageUrl}
-                                  />
-                                  <span className="text-[0.5rem] sm:text-[0.5625rem] font-bold text-white truncate max-w-full">
-                                    {claimedTeam.name}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          ) : isRoundOver && slot.card ? (
-                            <div className="absolute inset-0 bg-gradient-to-b from-slate-800/70 to-slate-950/80 flex flex-col items-center justify-between p-1.5 sm:p-2 text-center opacity-70">
-                              <span className="font-mario text-[0.5313rem] sm:text-[0.625rem] md:text-xs text-slate-200 leading-tight line-clamp-2">
-                                {slot.card.title}
-                              </span>
-                              <span className="mt-auto text-[0.4688rem] sm:text-[0.5rem] font-black uppercase tracking-wider text-slate-300 bg-black/60 px-1.5 py-0.5 rounded-full border border-white/20">
-                                Not picked
-                              </span>
-                            </div>
-                          ) : (
-                            <MysteryCardBack
-                              idx={idx}
-                              slotNumber={idx + 1}
-                              numberMedallion
-                              bottomLabel={null}
-                              badgeText={previewUnclaimed ? 'TEST' : undefined}
-                              previewTitle={previewUnclaimed ? slot.card?.title : undefined}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  sounds.playClick();
-                  setCardTrayPinned(true);
-                }}
-                className="w-full py-6 rounded-2xl border-2 border-dashed border-amber-300/40 bg-black/25 hover:bg-black/40 text-amber-200/90 font-mario text-sm sm:text-base inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            <div className="flex items-center justify-center">
+              <div
+                className={`grid gap-2 sm:gap-2.5 w-full ${
+                  slots.length >= 8
+                    ? 'grid-cols-4 sm:grid-cols-8 max-w-4xl'
+                    : slots.length === 7
+                    ? 'grid-cols-4 sm:grid-cols-7 max-w-4xl'
+                    : 'grid-cols-3 sm:grid-cols-6 max-w-3xl'
+                }`}
               >
-                <Layers className="w-5 h-5 text-amber-300" />
-                Select a winner, then pick a card
-              </button>
-            )}
+                {slots.map((slot, idx) => {
+                  const claimedTeam = slot.claimedByTeamId ? teamsMap.get(slot.claimedByTeamId) ?? null : null;
+                  const canPick = Boolean(selectedTeamId) && !slot.claimedByTeamId && !isRoundOver;
+                  const previewUnclaimed = Boolean(testGame && slot.card && !slot.claimedByTeamId);
+
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={!canPick}
+                      onClick={() => canPick && onPickSlot(idx)}
+                      className={`relative aspect-[2/3] w-full rounded-2xl border-2 overflow-hidden transition-all select-none ${
+                        slot.claimedByTeamId
+                          ? 'border-white/30 cursor-default opacity-90'
+                          : canPick
+                          ? 'border-amber-300 cursor-pointer hover:scale-105 hover:brightness-110 shadow-lg'
+                          : 'border-white/15 opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      {slot.claimedByTeamId && slot.card ? (
+                        <div className="absolute inset-0 bg-gradient-to-b from-slate-800 to-slate-950 flex flex-col items-center justify-between p-1.5 sm:p-2 text-center">
+                          <span className="font-mario text-[0.5313rem] sm:text-[0.625rem] md:text-xs text-yellow-200 leading-tight line-clamp-2">
+                            {slot.card.title}
+                          </span>
+                          {(slot.card.type === 'gold_star' ||
+                            slot.card.type === 'bowser_revolution' ||
+                            slot.card.type === 'bowser_fury') && (
+                            <span className="text-[0.4688rem] sm:text-[0.5rem] font-black uppercase tracking-wider text-rose-300 bg-rose-950/80 px-1.5 py-0.5 rounded-full border border-rose-400/40">
+                              Round Over
+                            </span>
+                          )}
+                          {claimedTeam && (
+                            <div className="flex flex-col items-center justify-center gap-0.5 mt-auto min-w-0 max-w-full">
+                              <TeamAvatar
+                                characterId={claimedTeam.characterId}
+                                size="xs"
+                                customUrl={claimedTeam.customImageUrl}
+                              />
+                              <span className="text-[0.5rem] sm:text-[0.5625rem] font-bold text-white truncate max-w-full">
+                                {claimedTeam.name}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      ) : isRoundOver && slot.card ? (
+                        <div className="absolute inset-0 bg-gradient-to-b from-slate-800/70 to-slate-950/80 flex flex-col items-center justify-between p-1.5 sm:p-2 text-center opacity-70">
+                          <span className="font-mario text-[0.5313rem] sm:text-[0.625rem] md:text-xs text-slate-200 leading-tight line-clamp-2">
+                            {slot.card.title}
+                          </span>
+                          <span className="mt-auto text-[0.4688rem] sm:text-[0.5rem] font-black uppercase tracking-wider text-slate-300 bg-black/60 px-1.5 py-0.5 rounded-full border border-white/20">
+                            Not picked
+                          </span>
+                        </div>
+                      ) : (
+                        <MysteryCardBack
+                          idx={idx}
+                          slotNumber={idx + 1}
+                          numberMedallion
+                          bottomLabel={null}
+                          badgeText={previewUnclaimed ? 'TEST' : undefined}
+                          previewTitle={previewUnclaimed ? slot.card?.title : undefined}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {isRoundOver && (
               <div className="flex items-center justify-end mt-3 pt-2 border-t border-white/10 shrink-0">

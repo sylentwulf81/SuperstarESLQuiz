@@ -13,12 +13,12 @@ interface GameModalShellProps {
   fullscreen?: boolean;
 }
 
-/** One classroom overlay size so card reveals don't jump when inner content changes. */
+/** Fullscreen classroom overlay so popups take over the whole projector without wasting dead margins. */
 export const GAME_MODAL_FRAME =
-  'relative w-[min(96vw,86rem)] h-[min(92dvh,54rem)] bg-slate-900 rounded-3xl border-2 border-white/20 shadow-2xl overflow-hidden flex flex-col';
+  'relative w-full h-full bg-slate-900 overflow-hidden flex flex-col';
 
 export const GAME_MODAL_FRAME_FULL =
-  'relative w-[98vw] h-[96dvh] bg-slate-900 rounded-3xl border-2 border-white/20 shadow-2xl overflow-hidden flex flex-col';
+  'relative w-full h-full bg-slate-900 overflow-hidden flex flex-col';
 
 export const GameModalShell: React.FC<GameModalShellProps> = ({
   children,
@@ -26,18 +26,18 @@ export const GameModalShell: React.FC<GameModalShellProps> = ({
   className = '',
   zIndexClass = 'z-50',
   instant = false,
-  fullscreen = false,
+  fullscreen = true,
 }) => {
   useBodyScrollLock();
   return (
-    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-2 sm:p-3 bg-slate-950/88`}>
+    <div className={`fixed inset-0 ${zIndexClass} flex items-stretch justify-stretch bg-slate-950`}>
       <motion.div
-        initial={instant ? false : { scale: 0.97, opacity: 0 }}
+        initial={instant ? false : { scale: 0.985, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        exit={instant ? undefined : { scale: 0.97, opacity: 0 }}
+        exit={instant ? undefined : { scale: 0.985, opacity: 0 }}
         className={`${fullscreen ? GAME_MODAL_FRAME_FULL : GAME_MODAL_FRAME} ${className}`}
       >
-        {barColor && <div className="absolute top-0 inset-x-0 h-1.5" style={{ background: barColor }} />}
+        {barColor && <div className="absolute top-0 inset-x-0 h-1.5 z-10" style={{ background: barColor }} />}
         {children}
       </motion.div>
     </div>
