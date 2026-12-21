@@ -30,7 +30,7 @@ export const CHARACTER_THEMES: Record<CharacterThemeId, CharacterThemeConfig> = 
     label: 'Default',
     shortLabel: 'Default',
     emoji: '⭐',
-    description: 'Classic Mario crew portraits',
+    description: 'Classic crew portraits',
     accentGradient: 'from-amber-400 via-yellow-400 to-orange-400',
     badgeClass: 'bg-amber-400/20 text-amber-200 border-amber-300/50',
     previewImageUrl: '/assets/characters/normal/teamart_mario.jpg',

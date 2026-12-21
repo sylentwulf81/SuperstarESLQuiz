@@ -64,7 +64,7 @@ export const GUIDE_TRANSLATIONS: Record<GuideLanguage, GuideContent> = {
       cards: 'MYSTERY CARDS DECK',
     },
     hostGuide: {
-      title: 'How to Run Super Blast in Your Classroom',
+      title: 'How to Run Super Quiz Adventure in Your Classroom',
       subtitle: 'Everything a teacher, substitute, or host needs to know to lead an exciting, seamless session.',
       sections: [
         {
@@ -254,7 +254,7 @@ export const GUIDE_TRANSLATIONS: Record<GuideLanguage, GuideContent> = {
       testSoundLabel: 'TEST SOUND & EFFECT',
     },
     footer: {
-      tagline: 'Super Blast • Classroom & Interactive Edition',
+      tagline: 'Super Quiz Adventure • Classroom & Interactive Edition',
       playButton: 'START ACTIVITY',
     },
   },
@@ -270,7 +270,7 @@ export const GUIDE_TRANSLATIONS: Record<GuideLanguage, GuideContent> = {
       cards: 'サプライズカード一覧',
     },
     hostGuide: {
-      title: 'スーパーブラストの授業・進行ガイド',
+      title: 'スーパークイズアドベンチャーの授業・進行ガイド',
       subtitle: '初めて担当する先生や代理の先生でも、これさえ読めば迷わず盛り上げられるステップバイステップの解説です。',
       sections: [
         {
@@ -458,7 +458,7 @@ export const GUIDE_TRANSLATIONS: Record<GuideLanguage, GuideContent> = {
       testSoundLabel: '効果音と効果をテスト',
     },
     footer: {
-      tagline: 'スーパーマリオパーティ • 授業＆パーティー体験エディション',
+      tagline: 'スーパークイズアドベンチャー • 授業＆インタラクティブ版',
       playButton: 'アクティビティを始める！',
     },
   },

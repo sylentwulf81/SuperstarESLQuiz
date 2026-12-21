@@ -1,6 +1,6 @@
 {
-  "name": "Super Mario Party Quiz Game",
-  "description": "An Epic Games/Steam-inspired ALT Classroom Arcade launcher featuring Super Mario Party Quiz (Summer & Holiday Editions) with 60 mystery blocks, Question Studio deck editor, and a suite of upgraded interactive PowerPoint alternative games.",
+  "name": "Superstar ESL — Super Quiz Adventure",
+  "description": "An Epic Games/Steam-inspired ALT Classroom Arcade launcher featuring Super Quiz Adventure (Blast & Classic modes with holiday themes), Invade the USA, Question Studio deck editor, and a suite of upgraded interactive PowerPoint alternative activities.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

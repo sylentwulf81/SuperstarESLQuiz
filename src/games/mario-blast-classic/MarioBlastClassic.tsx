@@ -151,7 +151,7 @@ export function MarioBlastClassic({
     theme,
     blocks,
     isStudioOpen: isCustomizerOpen,
-    isLiveGame: view === 'board',
+    isLiveGame: view === 'board' || view === 'superstar',
     onReplaceBlocks,
     onUpdateBlock,
     showToast,
@@ -292,7 +292,7 @@ export function MarioBlastClassic({
           />
         )}
 
-        {view === 'board' && activeTeam && (
+        {(view === 'board' || view === 'superstar') && activeTeam && (
           <div className="flex-1 flex flex-col min-h-0">
             <HeaderNav
               theme={theme}
@@ -473,7 +473,7 @@ export function MarioBlastClassic({
             activeBankId={deck.activeBankId}
             activeBankName={deck.activeBankName}
             onActiveBankChange={deck.handleActiveBankChange}
-            isLiveGame={view === 'board'}
+            isLiveGame={view === 'board' || view === 'superstar'}
             onPreparedShuffleChange={bumpShuffleState}
           />
         )}
@@ -483,7 +483,7 @@ export function MarioBlastClassic({
         {isBoardExportPdfOpen && (
           <ExportPdfModal
             questions={blocks.map(b => b.question)}
-            deckName={deck.activeBankName || 'Super Mario Blast'}
+            deckName={deck.activeBankName || 'Super Quiz Adventure'}
             lessonGoal={deck.lessonGoal}
             isBoardOrder
             onClose={() => setIsBoardExportPdfOpen(false)}

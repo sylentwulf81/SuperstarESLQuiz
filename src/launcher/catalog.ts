@@ -10,7 +10,7 @@ export type GameCategory = 'all' | 'board' | 'quiz_show' | 'action' | 'seasonal'
 export type ActivityStyle = 'super_blast' | 'map_takeover';
 
 export const ACTIVITY_STYLE_LABELS: Record<ActivityStyle, string> = {
-  super_blast: 'Super Blast',
+  super_blast: 'Super Quiz',
   map_takeover: 'Map Takeover',
 };
 
@@ -28,7 +28,7 @@ export const LIBRARY_FILTERS: LibraryFilter[] = [
 
 export const LIBRARY_FILTER_LABELS: Record<LibraryFilter, string> = {
   all: 'All Activities',
-  super_blast: 'Super Blast',
+  super_blast: 'Super Quiz',
   map_takeover: 'Map Takeover',
   quiz_show: 'Quiz Show',
   action: 'Action',
@@ -76,12 +76,12 @@ export interface LauncherGame {
 
 export const LAUNCHER_GAMES: LauncherGame[] = [
   {
-    id: 'super_mario_blast',
-    title: 'Super Mario Blast',
-    shortTitle: 'Super Mario Blast',
+    id: 'super_quiz_adventure',
+    title: 'Super Quiz Adventure',
+    shortTitle: 'Super Quiz Adventure',
     tagline: 'Choose Blast (Turn-Based) or Classic (Live Race) + Holiday Themes',
     description:
-      'The all-in-one Mario classroom board activity! Pick Blast (turn-based mystery roulette) or Classic (live multi-team race), swap character holiday themes, and play with any question deck.',
+      'The all-in-one classroom board activity! Pick Blast (turn-based mystery roulette) or Classic (live multi-team race), swap character holiday themes, and play with any question deck.',
     category: 'board',
     activityStyle: 'super_blast',
     badge: 'CLASS READY',
@@ -111,7 +111,7 @@ export const LAUNCHER_GAMES: LauncherGame[] = [
       'Shared Question Studio & Google Drive deck sync across both modes',
       '2–8 teams with Stars, Boo Steals, Blue Shells & Bowser surprises',
     ],
-    powerpointInspiration: 'Consolidates the Summer, Winter, Halloween, and Have You Ever Mario classroom PPTs into one streamlined launcher',
+    powerpointInspiration: 'Consolidates the Summer, Winter, Halloween, and Have You Ever classroom PPTs into one streamlined launcher',
   },
   {
     id: 'alien_invasion',

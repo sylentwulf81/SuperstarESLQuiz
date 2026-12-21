@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useRef, useEffect } from 'react';
+import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { Check, X as XIcon, Trophy } from 'lucide-react';
 import { BlockState, Team } from '@/shared/types';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
@@ -32,17 +32,25 @@ export const GameBoard = React.memo(function GameBoard({
     height: 0,
   });
 
-  // Measure available container dimensions
-  useEffect(() => {
+  // Measure available container dimensions synchronously before first paint
+  // and keep in sync on viewport/container resizes.
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
+    const updateSize = (width: number, height: number) => {
+      const nextW = Math.floor(width);
+      const nextH = Math.floor(height);
+      if (nextW > 0 && nextH > 0) {
+        setContainerSize(prev => (prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }));
+      }
+    };
+
+    updateSize(el.clientWidth, el.clientHeight);
+
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        if (width > 0 && height > 0) {
-          setContainerSize({ width, height });
-        }
+        updateSize(entry.contentRect.width, entry.contentRect.height);
       }
     });
 
@@ -128,19 +136,20 @@ export const GameBoard = React.memo(function GameBoard({
   const coinLabelFontSize = Math.max(11, Math.min(20, Math.floor(approxCellSize * 0.2)));
 
   return (
-    <div
-      ref={containerRef}
-      className="w-full h-full min-h-0 flex items-center justify-center p-2 sm:p-3 overflow-hidden"
-    >
+    <div className="w-full h-full min-h-0 p-2 sm:p-3 overflow-hidden">
       <div
-        style={{
-          width: boardDimensions ? `${boardDimensions.width}px` : '100%',
-          height: boardDimensions ? `${boardDimensions.height}px` : '100%',
-          maxWidth: '100%',
-          maxHeight: '100%',
-        }}
-        className="relative flex items-center justify-center transition-all duration-150"
+        ref={containerRef}
+        className="w-full h-full min-h-0 flex items-center justify-center"
       >
+        <div
+          style={{
+            width: boardDimensions ? `${boardDimensions.width}px` : '100%',
+            height: boardDimensions ? `${boardDimensions.height}px` : '100%',
+            maxWidth: '100%',
+            maxHeight: '100%',
+          }}
+          className={`relative flex items-center justify-center ${boardDimensions ? '' : 'opacity-0'}`}
+        >
         {isGameOver && (
           <div className="absolute inset-x-2 top-2 z-30 flex justify-center pointer-events-none">
             <div className="pointer-events-auto w-[min(100%,48rem)]">
@@ -261,6 +270,7 @@ export const GameBoard = React.memo(function GameBoard({
               </button>
             );
           })}
+        </div>
         </div>
       </div>
     </div>

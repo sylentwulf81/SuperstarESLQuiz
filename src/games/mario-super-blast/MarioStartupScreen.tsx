@@ -217,7 +217,7 @@ export const MarioStartupScreen: React.FC<MarioStartupScreenProps> = ({
                 </button>
                 <div className="flex items-center gap-2 flex-wrap min-w-0">
                   <h1 className="font-mario text-lg sm:text-2xl text-white text-shadow-mario tracking-wider truncate">
-                    SUPER MARIO BLAST
+                    SUPER QUIZ ADVENTURE
                   </h1>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.625rem] sm:text-xs font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">
                     <Sparkles className="w-3 h-3 text-amber-300" />

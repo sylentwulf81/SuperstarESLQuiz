@@ -233,7 +233,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h1 className="font-mario text-lg sm:text-2xl text-white text-shadow-mario tracking-wider truncate">
-                      SUPER MARIO BLAST
+                      SUPER QUIZ ADVENTURE
                     </h1>
                     {onBackToConfigure && (
                       <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-black uppercase tracking-wider bg-slate-900/80 text-slate-300 border border-white/15">

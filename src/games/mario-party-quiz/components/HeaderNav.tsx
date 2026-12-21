@@ -85,7 +85,7 @@ export const HeaderNav = React.memo(function HeaderNav({
   useBodyScrollLock(isMobileMenuOpen || showResetConfirm);
 
   const effectiveMode: MarioMode = mode ?? (theme === 'classic' ? 'classic' : 'blast');
-  const gameTitle = mode ? 'SUPER MARIO BLAST' : THEME_UI[theme].gameTitle.toUpperCase();
+  const gameTitle = mode ? 'SUPER QUIZ ADVENTURE' : THEME_UI[theme].gameTitle.toUpperCase();
   const themeConfig = characterTheme ? getCharacterTheme(characterTheme) : null;
 
   return (

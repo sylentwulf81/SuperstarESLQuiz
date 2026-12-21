@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 
 let stageCount = 0;
 
@@ -8,7 +8,7 @@ let stageCount = 0;
  * `active = false` so they keep normal desktop sizing.
  */
 export function useStageScale(active = true) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     stageCount += 1;
     document.documentElement.classList.add('stage-scale');

@@ -36,8 +36,8 @@ export const THEME_UI: Record<
   classic: {
     short: 'Classic',
     edition: 'Classic Edition',
-    gameTitle: 'Super Blast Classic',
-    startParty: 'SUPER BLAST',
+    gameTitle: 'Super Quiz Adventure',
+    startParty: 'SUPER QUIZ ADVENTURE',
     badgeClass: 'bg-rose-400/20 text-rose-200 border-rose-400/50',
     barClass: 'bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-300 shadow-[0_0_15px_rgba(244,63,94,0.45)]',
     deckLabel: 'Classic',

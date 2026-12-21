@@ -9,7 +9,7 @@ interface ClassicRulebookModalProps {
 }
 
 const EN = {
-  title: 'Super Blast Classic — Host Guide',
+  title: 'Super Quiz Adventure (Classic) — Host Guide',
   steps: [
     'The team whose turn it is only chooses the numbered question block. Anyone in the class can answer.',
     'When a team answers correctly, click that team, then click one of the mystery cards (at least 6; one per team when you have 7–8 teams).',
@@ -22,7 +22,7 @@ const EN = {
 };
 
 const JA = {
-  title: 'マリオブラスト クラシック — 進行ガイド',
+  title: 'スーパークイズアドベンチャー（クラシック）— 進行ガイド',
   steps: [
     '手番のチームは問題ブロックを選ぶだけです。答えはどのチームでも言えます。',
     '正解したらそのチームをクリックし、カードから1枚選びます（最低6枚。7–8チームなら1チーム1枚）。',
