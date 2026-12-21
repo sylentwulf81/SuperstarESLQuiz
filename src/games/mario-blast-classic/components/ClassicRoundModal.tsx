@@ -238,7 +238,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
             </span>
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-row md:flex-col gap-2 overflow-x-auto md:overflow-y-auto px-2 sm:px-2.5 py-2 [scrollbar-width:thin]">
+          <div className="flex-1 min-h-0 flex flex-row md:flex-col gap-2 overflow-x-auto md:overflow-hidden px-2 sm:px-2.5 py-2 [scrollbar-width:thin]">
             {teams.map((team, teamIdx) => {
               const char = CHARACTERS[team.characterId];
               const alreadyDrew = drawnTeamSet.has(team.id);
@@ -368,52 +368,6 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
             })}
           </div>
 
-          {!isRoundOver && onTogglePassTeam && (
-            <div className="shrink-0 grid grid-cols-2 gap-2 p-2 sm:p-2.5 border-t border-white/10 bg-black/40">
-              <button
-                type="button"
-                disabled={!canSkipSelected}
-                onClick={() => {
-                  if (!canSkipSelected || !selectedTeamId) return;
-                  sounds.playClick();
-                  onTogglePassTeam(selectedTeamId);
-                }}
-                title={
-                  !selectedTeamId
-                    ? 'Select a team first'
-                    : `${selectedTeam?.name} gets no card this round`
-                }
-                aria-label="Skip selected team"
-                className={`rounded-2xl border-2 py-2.5 sm:py-3 font-mario text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-all ${
-                  !canSkipSelected
-                    ? 'bg-slate-900/50 border-white/10 text-slate-500 cursor-not-allowed'
-                    : 'bg-slate-800 hover:bg-rose-900/80 border-white/20 hover:border-rose-300/60 text-slate-200 hover:text-white cursor-pointer'
-                }`}
-              >
-                <Ban className="w-4 h-4" />
-                Skip
-              </button>
-              <button
-                type="button"
-                disabled={isRoundOver}
-                onClick={() => {
-                  sounds.playClick();
-                  requestAnimationFrame(() => {
-                    cardTrayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                  });
-                }}
-                aria-label="Scroll to mystery cards"
-                className={`rounded-2xl border-2 py-2.5 sm:py-3 font-mario text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-all ${
-                  cardsActionLit
-                    ? 'bg-amber-500 hover:bg-amber-400 border-yellow-200 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.45)] cursor-pointer animate-pulse'
-                    : 'bg-amber-800/70 hover:bg-amber-700 border-amber-400/50 text-amber-100 cursor-pointer'
-                }`}
-              >
-                <Layers className="w-4 h-4" />
-                Cards
-              </button>
-            </div>
-          )}
         </div>
 
         {/* Right Stage: Question Title, Answer Reveal & 6 Mystery Cards */}

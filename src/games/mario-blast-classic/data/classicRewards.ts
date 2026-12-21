@@ -474,21 +474,34 @@ export function applyRivalCoinShuffle(
 
 export type MysteryBlockOutcome =
   | { kind: 'treasure'; coins: number }
+  | { kind: 'gift_one'; coins: number }
+  | { kind: 'gift_all'; coins: number }
   | { kind: 'bust' }
-  | { kind: 'piranha' };
+  | { kind: 'piranha' }
+  | { kind: 'super_star'; coins: number }
+  | { kind: 'draw_again'; coins: number };
 
+/** Pool of 7 distinct Mystery Block outcomes; each draw deals 5 unique blocks. */
 export function shuffleMysteryBlockOutcomes(): MysteryBlockOutcome[] {
   const treasureCoins = 10 + Math.floor(Math.random() * 6);
+  const giftOneCoins = 8 + Math.floor(Math.random() * 5);
+  const giftAllCoins = 5 + Math.floor(Math.random() * 4);
+  const superStarCoins = 15 + Math.floor(Math.random() * 6);
+  const drawAgainCoins = 3 + Math.floor(Math.random() * 3);
   const outcomes: MysteryBlockOutcome[] = [
     { kind: 'treasure', coins: treasureCoins },
+    { kind: 'gift_one', coins: giftOneCoins },
+    { kind: 'gift_all', coins: giftAllCoins },
     { kind: 'bust' },
     { kind: 'piranha' },
+    { kind: 'super_star', coins: superStarCoins },
+    { kind: 'draw_again', coins: drawAgainCoins },
   ];
   for (let i = outcomes.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [outcomes[i], outcomes[j]] = [outcomes[j], outcomes[i]];
   }
-  return outcomes;
+  return outcomes.slice(0, 5);
 }
 
 export const SUPER_MUSHROOM_AMOUNTS = [2, 3, 5, 7] as const;

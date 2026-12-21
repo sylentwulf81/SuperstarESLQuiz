@@ -137,38 +137,52 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                   </div>
                   <div
                     style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
-                    className={`absolute inset-0 rounded-2xl border-2 overflow-hidden flex flex-col items-center justify-center gap-1.5 p-3 ${
+                    className={`absolute inset-0 rounded-2xl border-2 overflow-hidden flex flex-col items-center justify-center gap-2 p-3 ${
                       isChosen
-                        ? 'border-yellow-200 bg-gradient-to-b from-red-500 via-rose-800 to-red-950'
-                        : 'border-white/25 bg-gradient-to-b from-red-600 via-rose-900 to-slate-950'
+                        ? 'border-yellow-200 bg-gradient-to-b from-red-500 via-rose-800 to-red-950 ring-4 ring-yellow-300/70'
+                        : 'border-white/25 bg-gradient-to-b from-red-700 via-rose-900 to-slate-950'
                     }`}
                   >
+                    {/* Full-bleed themed mushroom background art */}
+                    <img
+                      src={MUSHROOM_ART}
+                      alt=""
+                      className={`absolute inset-0 w-full h-full object-cover object-center ${
+                        isChosen ? 'opacity-70' : 'opacity-40 grayscale-[35%]'
+                      }`}
+                    />
+                    <div
+                      className={`absolute inset-0 bg-gradient-to-t ${
+                        isChosen
+                          ? 'from-black/80 via-black/35 to-black/55'
+                          : 'from-black/85 via-black/55 to-black/65'
+                      }`}
+                    />
+
                     {showInked ? (
-                      <InkedPayoutReveal original={face.doubled} compact />
+                      <div className="relative z-10">
+                        <InkedPayoutReveal original={face.doubled} compact />
+                      </div>
                     ) : (
-                      <>
-                        <span className="font-mario text-[0.625rem] sm:text-xs text-white/80">{face.base} ×2</span>
+                      <div className="relative z-10 flex flex-col items-center justify-center gap-2 sm:gap-3">
+                        <span className="font-mario text-sm sm:text-xl text-yellow-100 bg-black/65 border border-yellow-300/50 px-3 py-1 rounded-full leading-none shadow-lg">
+                          {face.base} ×2
+                        </span>
                         <div className="inline-flex items-center gap-2 sm:gap-3">
-                          <span className="font-mario text-[clamp(2.75rem,8vw,5.5rem)] text-yellow-300 leading-none text-shadow-mario">
+                          <span className="font-mario text-[clamp(3rem,9vw,6.25rem)] text-yellow-300 leading-none text-shadow-mario drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]">
                             +{face.doubled}
                           </span>
                           <MarioCoin size="2xl" />
                         </div>
-                        <img
-                          src={MUSHROOM_ART}
-                          alt=""
-                          className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover border-2 border-yellow-300"
-                        />
-                      </>
+                      </div>
                     )}
                     {revealing && !isChosen && (
-                      <div className="absolute inset-0 rounded-2xl bg-black/25 flex items-center justify-center pointer-events-none">
-                        <X
-                          className="w-20 h-20 sm:w-28 sm:h-28 text-rose-400 drop-shadow-[0_0_8px_rgba(0,0,0,0.9)]"
-                          strokeWidth={5}
-                          aria-hidden
-                        />
-                      </div>
+                      <span
+                        className="absolute top-3 right-3 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-rose-600/90 border-2 border-white/80 flex items-center justify-center shadow-xl pointer-events-none"
+                        aria-hidden
+                      >
+                        <X className="w-6 h-6 sm:w-7 sm:h-7 text-white" strokeWidth={4} />
+                      </span>
                     )}
                   </div>
                 </motion.div>
