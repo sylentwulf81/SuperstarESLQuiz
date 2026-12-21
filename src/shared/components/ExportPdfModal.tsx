@@ -17,7 +17,7 @@ import {
   Shuffle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { GameTheme, Question } from '@/shared/types';
+import { DeckFormat, GameTheme, Question } from '@/shared/types';
 import { sounds } from '@/shared/utils/sound';
 import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 import {
@@ -44,6 +44,7 @@ interface ExportPdfModalProps {
   deckName: string;
   lessonGoal?: string;
   theme?: GameTheme;
+  deckFormat?: DeckFormat;
   isBoardOrder?: boolean;
   autoShuffleEnabled?: boolean;
   onPreparedShuffleChange?: () => void;
@@ -61,6 +62,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
   deckName,
   lessonGoal = '',
   theme,
+  deckFormat,
   isBoardOrder = false,
   autoShuffleEnabled = false,
   onPreparedShuffleChange,
@@ -68,6 +70,8 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
 }) {
   useBodyScrollLock();
 
+  const effectiveFormat: DeckFormat = deckFormat ?? (theme === 'alien_invasion' ? 'us_states' : 'blocks');
+  const isStateMode = effectiveFormat === 'us_states';
   const canUsePreparedShuffle = Boolean(!isBoardOrder && autoShuffleEnabled && theme);
 
   const [exportMode, setExportMode] = useState<ExportPdfMode>('cheat_sheet');
@@ -117,15 +121,17 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
   }, [orderedQuestions]);
 
   const exportItems = useMemo(() => {
-    return prepareQuestionsForExport(orderedQuestions, filterMode);
-  }, [orderedQuestions, filterMode]);
+    return prepareQuestionsForExport(orderedQuestions, filterMode, effectiveFormat);
+  }, [orderedQuestions, filterMode, effectiveFormat]);
 
   const cheatSheetItems = useMemo(() => {
-    return exportItems.map(({ question: q, blockNumber }) => ({
+    return exportItems.map(({ question: q, blockNumber, slotLabel, stateName }) => ({
       q,
       ans: getQuestionAnswer(q),
       qMeta: getQuestionTypeDisplay(q.type),
       qNum: blockNumber,
+      slotLabel,
+      stateName,
       prompt: formatPromptForPrint(q.title || '(Blank Question)'),
     }));
   }, [exportItems]);
@@ -135,6 +141,8 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
   const currentPreviewItem = exportItems[safePreviewIndex] || exportItems[0];
   const currentPreviewQ = currentPreviewItem?.question;
   const currentPreviewBlockNum = currentPreviewItem?.blockNumber ?? safePreviewIndex + 1;
+  const currentPreviewSlotLabel = currentPreviewItem?.slotLabel ?? `#${currentPreviewBlockNum}`;
+  const currentPreviewStateName = currentPreviewItem?.stateName;
 
   const answerInfo = useMemo(() => {
     return currentPreviewQ ? getQuestionAnswer(currentPreviewQ) : { answerText: '' };
@@ -171,6 +179,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
         includeOptionsList,
         showFoldLine,
         filterMode,
+        deckFormat: effectiveFormat,
       });
       toast.success(`Exported ${totalCount} questions as PDF`, {
         description: `Saved to ${filename}`,
@@ -200,6 +209,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
         includeOptionsList,
         showFoldLine,
         filterMode,
+        deckFormat: effectiveFormat,
       });
       toast.info('Opened PDF in new browser tab for print preview');
     } catch (e) {
@@ -345,8 +355,12 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
               <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/35 text-emerald-200 text-[0.6875rem] flex items-start gap-2.5">
                 <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold block text-emerald-300">Matches Live Board Order</span>
-                  Block numbers #1–#{orderedQuestions.length} match the current board on screen.
+                  <span className="font-bold block text-emerald-300">
+                    {isStateMode ? 'Matches Live Map Order' : 'Matches Live Board Order'}
+                  </span>
+                  {isStateMode
+                    ? 'States AK–WY match the current map on screen.'
+                    : `Block numbers #1–#${orderedQuestions.length} match the current board on screen.`}
                 </div>
               </div>
             ) : canUsePreparedShuffle ? (
@@ -405,12 +419,16 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                 {orderMode === 'shuffled' ? (
                   <p className="text-[0.6875rem] text-indigo-200/90 leading-snug">
                     {isPlanLocked
-                      ? 'Already locked to match your next game start. Downloading or previewing keeps this shuffled order.'
+                      ? `Already locked to match your next activity start. Downloading or previewing keeps this shuffled order.`
+                      : isStateMode
+                      ? 'Downloading or previewing locks this shuffled order so your next map matches the PDF states.'
                       : 'Downloading or previewing locks this shuffled order so your next game matches the PDF block numbers.'}
                   </p>
                 ) : (
                   <p className="text-[0.6875rem] text-amber-300 leading-snug">
-                    Auto-Shuffle is on: starting the game will still randomize block numbers unless you switch Order to Sequential in Question Studio.
+                    {isStateMode
+                      ? 'Shuffle States is on: starting the activity will still randomize states unless you switch Order to Pinned to States in Question Studio.'
+                      : 'Auto-Shuffle is on: starting the game will still randomize block numbers unless you switch Order to Sequential in Question Studio.'}
                   </p>
                 )}
               </div>
@@ -673,7 +691,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
 
                 {/* Scrollable Questions List Preview */}
                 <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-0">
-                  {cheatSheetItems.map(({ q, ans, qMeta, qNum, prompt }, idx) => {
+                  {cheatSheetItems.map(({ q, ans, qMeta, qNum, slotLabel, stateName, prompt }, idx) => {
                     return (
                       <div
                         key={`${qNum}-${idx}`}
@@ -682,9 +700,20 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                         {/* Top row badges */}
                         <div className="flex items-center justify-between gap-1.5 mb-1.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold text-[0.625rem] border border-slate-300">
-                              #{qNum}
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-bold text-[0.625rem] border ${
+                                isStateMode
+                                  ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                  : 'bg-slate-100 text-slate-800 border-slate-300'
+                              }`}
+                            >
+                              {slotLabel}
                             </span>
+                            {isStateMode && stateName && (
+                              <span className="text-[0.625rem] font-bold text-indigo-700 truncate">
+                                {stateName}
+                              </span>
+                            )}
                             <span
                               className="px-1.5 py-0.5 rounded font-bold text-[0.5rem] border uppercase"
                               style={{
@@ -696,7 +725,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                               {qMeta.label}
                             </span>
                           </div>
-                          {q.rewardCoins && (
+                          {!isStateMode && q.rewardCoins && (
                             <span className="text-[0.5625rem] font-bold text-amber-700">
                               ★ {q.rewardCoins}
                             </span>
@@ -766,8 +795,16 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
                 {/* Question Strip */}
                 <div className="flex items-center justify-between gap-2 my-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-black text-[0.625rem] border border-amber-300">
-                      Q#{currentPreviewBlockNum}
+                    <span
+                      className={`px-2 py-0.5 rounded font-black text-[0.625rem] border ${
+                        isStateMode
+                          ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
+                          : 'bg-amber-100 text-amber-800 border-amber-300'
+                      }`}
+                    >
+                      {isStateMode && currentPreviewStateName
+                        ? `${currentPreviewSlotLabel} — ${currentPreviewStateName}`
+                        : `Q#${currentPreviewBlockNum}`}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 font-bold text-[0.5625rem] border border-indigo-200 uppercase">
                       {typeMeta.label}

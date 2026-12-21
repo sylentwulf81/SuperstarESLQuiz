@@ -4,6 +4,7 @@ import {
   INVASION_DEFAULT_GAME_QUESTIONS,
   INVASION_QUESTIONS,
   buildInvasionQuestionPool,
+  buildStateQuestionAssignments,
 } from './invasionQuestions';
 import { BOARD_VIEWBOX, STATE_HIT_CHIPS } from './stateHitChips';
 import { ENDING_SCENES, INTRO_SCENES } from './cinematicScenes';
@@ -91,5 +92,59 @@ describe('Invade the USA questions & visual layout', () => {
         expect(layer.blend, `Layer ${layer.src} in scene ${scene.id} should use normal blending`).toBe('normal');
       }
     }
+  });
+
+  it('keeps state assignments pinned when an intermediate state slot is blank', () => {
+    const blocks: BlockState[] = [
+      {
+        id: 1,
+        isOpened: false,
+        question: {
+          id: 1,
+          blockNumber: 1,
+          stateId: 'AK',
+          type: 'open_trivia',
+          title: 'Alaska prompt',
+          answer: 'Coat',
+          category: 'grammar',
+          rewardCoins: 1,
+        },
+      },
+      {
+        id: 2,
+        isOpened: false,
+        question: {
+          id: 2,
+          blockNumber: 2,
+          stateId: 'AL',
+          type: 'open_trivia',
+          title: '',
+          answer: '',
+          category: 'grammar',
+          rewardCoins: 1,
+        },
+      },
+      {
+        id: 3,
+        isOpened: false,
+        question: {
+          id: 3,
+          blockNumber: 3,
+          stateId: 'AR',
+          type: 'open_trivia',
+          title: 'Arkansas prompt',
+          answer: 'Rocket',
+          category: 'grammar',
+          rewardCoins: 1,
+        },
+      },
+    ];
+
+    const { stateMap, fallbackPool } = buildStateQuestionAssignments(blocks);
+    expect(stateMap['AK'].title).toBe('Alaska prompt');
+    expect(stateMap['AR'].title).toBe('Arkansas prompt');
+    // Blank AL falls back to a populated question without shifting AR
+    expect(stateMap['AL'].title.trim().length).toBeGreaterThan(0);
+    expect(fallbackPool.map(q => q.title)).toEqual(['Alaska prompt', 'Arkansas prompt']);
   });
 });

@@ -6,7 +6,7 @@ import { createGameBlocks } from '@/games/mario-party-quiz/createBlocks';
 import { CustomizerModal } from '@/games/mario-party-quiz/components/CustomizerModal';
 import { InvasionTeam, factionOf } from './data/factions';
 import { US_STATE_PATHS } from './data/usStatePaths';
-import { buildInvasionQuestionPool } from './data/invasionQuestions';
+import { buildStateQuestionAssignments } from './data/invasionQuestions';
 import { InvasionSetup } from './components/InvasionSetup';
 import { UsaMap } from './components/UsaMap';
 import { InvasionHeader } from './components/InvasionHeader';
@@ -35,14 +35,6 @@ export interface AlienInvasionProps {
   onToggleSound: () => void;
 }
 
-function buildStateQuestionMap(pool: GameQuestion[]): Record<string, GameQuestion> {
-  const map: Record<string, GameQuestion> = {};
-  US_STATE_PATHS.forEach((state, idx) => {
-    map[state.id] = pool[idx % pool.length];
-  });
-  return map;
-}
-
 export function AlienInvasion({
   onExitToLauncher,
   soundEnabled,
@@ -53,13 +45,16 @@ export function AlienInvasion({
   const [isRulesOpen, setIsRulesOpen] = useState(false);
   const [isStudioOpen, setIsStudioOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [stateQuestions, setStateQuestions] = useState<Record<string, GameQuestion>>(() =>
-    buildStateQuestionMap(buildInvasionQuestionPool(createGameBlocks(INVASION_DECK_THEME)))
+  const initialAssignments = useMemo(() => buildStateQuestionAssignments(blocks), []);
+  const [stateQuestions, setStateQuestions] = useState<Record<string, GameQuestion>>(
+    () => initialAssignments.stateMap
   );
 
   const pendingEffectsRef = useRef<EngineEffect[]>([]);
-  const questionPoolRef = useRef<GameQuestion[]>(buildInvasionQuestionPool(blocks));
-  const questionCursorRef = useRef<number>(US_STATE_PATHS.length % Math.max(1, questionPoolRef.current.length));
+  const questionPoolRef = useRef<GameQuestion[]>(initialAssignments.fallbackPool);
+  const questionCursorRef = useRef<number>(
+    US_STATE_PATHS.length % Math.max(1, initialAssignments.fallbackPool.length)
+  );
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -73,10 +68,10 @@ export function AlienInvasion({
   }, []);
 
   const refreshPoolFromBlocks = useCallback((nextBlocks: BlockState[]) => {
-    const pool = buildInvasionQuestionPool(nextBlocks);
-    questionPoolRef.current = pool;
-    setStateQuestions(buildStateQuestionMap(pool));
-    questionCursorRef.current = US_STATE_PATHS.length % pool.length;
+    const { stateMap, fallbackPool } = buildStateQuestionAssignments(nextBlocks);
+    questionPoolRef.current = fallbackPool;
+    setStateQuestions(stateMap);
+    questionCursorRef.current = US_STATE_PATHS.length % Math.max(1, fallbackPool.length);
   }, []);
 
   const onReplaceBlocks = useCallback(
@@ -160,12 +155,16 @@ export function AlienInvasion({
     const isStealAttempt = Boolean(stateRef.current.owners[stateId]);
     if (isStealAttempt && questionPoolRef.current.length > 0) {
       const pool = questionPoolRef.current;
-      const nextQuestion = pool[questionCursorRef.current % pool.length];
+      let nextQuestion = pool[questionCursorRef.current % pool.length];
       questionCursorRef.current = (questionCursorRef.current + 1) % pool.length;
+      if (pool.length > 1 && nextQuestion === stateQuestions[stateId]) {
+        nextQuestion = pool[questionCursorRef.current % pool.length];
+        questionCursorRef.current = (questionCursorRef.current + 1) % pool.length;
+      }
       setStateQuestions(prev => ({ ...prev, [stateId]: nextQuestion }));
     }
     dispatch({ type: 'SELECT_STATE', stateId });
-  }, [dispatch]);
+  }, [dispatch, stateQuestions]);
 
   const handleOpenRules = useCallback(() => setIsRulesOpen(true), []);
   const handleOpenStudio = useCallback(() => setIsStudioOpen(true), []);

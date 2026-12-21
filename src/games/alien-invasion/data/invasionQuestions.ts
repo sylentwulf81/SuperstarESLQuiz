@@ -1,4 +1,5 @@
 import type { BlockState, GameQuestion } from '@/shared/types';
+import { US_STATES } from '@/shared/usStates';
 
 export type InvasionQuestionType = 'multiple_choice' | 'open' | 'unscramble';
 
@@ -101,6 +102,7 @@ export function toGameQuestion(q: InvasionQuestion, index: number): GameQuestion
   const base = {
     id: index + 1,
     blockNumber: index + 1,
+    stateId: q.stateId,
     title: q.prompt,
     category: 'grammar',
     rewardCoins: 1,
@@ -138,6 +140,23 @@ export const INVASION_DEFAULT_GAME_QUESTIONS: GameQuestion[] = INVASION_QUESTION
 export function buildInvasionQuestionPool(blocks: BlockState[]): GameQuestion[] {
   const playable = blocks
     .map(b => b.question)
-    .filter(q => q.type !== 'mystery_card' && q.title.trim().length > 0);
+    .filter(q => q.type !== 'mystery_card' && q.title.trim().length > 0 && q.title !== 'Blank Question');
   return playable.length > 0 ? playable : INVASION_DEFAULT_GAME_QUESTIONS;
+}
+
+export function buildStateQuestionAssignments(blocks: BlockState[]): {
+  stateMap: Record<string, GameQuestion>;
+  fallbackPool: GameQuestion[];
+} {
+  const fallbackPool = buildInvasionQuestionPool(blocks);
+  const stateMap: Record<string, GameQuestion> = {};
+  US_STATES.forEach((state, idx) => {
+    const slotQ = blocks[idx]?.question;
+    if (slotQ && slotQ.type !== 'mystery_card' && slotQ.title.trim().length > 0 && slotQ.title !== 'Blank Question') {
+      stateMap[state.id] = slotQ;
+    } else {
+      stateMap[state.id] = fallbackPool[idx % fallbackPool.length];
+    }
+  });
+  return { stateMap, fallbackPool };
 }

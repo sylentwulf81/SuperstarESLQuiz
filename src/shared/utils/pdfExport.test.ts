@@ -148,4 +148,42 @@ describe('PDF generators with shuffled questions', () => {
     expect(page3).toContain('(QUESTION #3)');
     expect(page3).toContain('(First prompt)');
   });
+
+  it('labels cheat sheet and card pages with US state codes and names in us_states mode', () => {
+    const sample = makeQuestions().slice(0, 3);
+    const prepared = prepareQuestionsForExport(sample, 'populated_only', 'us_states');
+    expect(prepared.map(item => [item.slotLabel, item.stateName])).toEqual([
+      ['AK', 'Alaska'],
+      ['AL', 'Alabama'],
+    ]);
+
+    const { doc: sheetDoc } = generateCheatSheetPdf({
+      questions: sample,
+      deckName: 'USA Deck',
+      deckFormat: 'us_states',
+    });
+    const sheetPages = (sheetDoc.internal as unknown as { pages: (string[] | undefined)[] }).pages;
+    const sheetStream = sheetPages.slice(1).map(decodePdfPageStream).join('\n');
+    expect(sheetStream).toContain('(AK)');
+    expect(sheetStream).toContain('(Alaska)');
+    expect(sheetStream).toContain('(AL)');
+    expect(sheetStream).toContain('(Alabama)');
+    expect(sheetStream).toContain('(AR)');
+    expect(sheetStream).toContain('(Arkansas)');
+    expect(sheetStream).not.toContain('(#1)');
+
+    const { doc: cardDoc } = generateCardPagesPdf({
+      questions: sample,
+      deckName: 'USA Cards',
+      deckFormat: 'us_states',
+    });
+    const cardPages = (cardDoc.internal as unknown as { pages: (string[] | undefined)[] }).pages;
+    const card1 = decodePdfPageStream(cardPages[1]);
+    const card2 = decodePdfPageStream(cardPages[2]);
+    expect(card1).toContain('AK');
+    expect(card1).toContain('ALASKA');
+    expect(card1).not.toContain('(QUESTION #1)');
+    expect(card2).toContain('AL');
+    expect(card2).toContain('ALABAMA');
+  });
 });

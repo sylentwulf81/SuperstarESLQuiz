@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import {
+  DeckFormat,
   Question,
   MultipleChoiceQuestion,
   TrueFalseQuestion,
@@ -7,6 +8,7 @@ import {
   UnscrambleQuestion,
   MysteryCardQuestion,
 } from '@/shared/types';
+import { US_STATES } from '@/shared/usStates';
 import { legacySlashesToMarks } from '@/shared/markedPrompt';
 
 export type ExportPdfMode = 'cheat_sheet' | 'cards';
@@ -25,6 +27,7 @@ export interface DeckPdfOptions {
   includeOptionsList?: boolean;
   showFoldLine?: boolean;
   filterMode?: 'all' | 'populated_only';
+  deckFormat?: DeckFormat;
 }
 
 
@@ -112,21 +115,36 @@ export function getQuestionTypeDisplay(type: string): { label: string; bg: [numb
 export interface NumberedExportQuestion {
   question: Question;
   blockNumber: number;
+  slotLabel: string;
+  stateName?: string;
 }
 
 /**
- * Assigns each question its true 1-based board slot number (`index + 1`) before
- * optionally filtering to populated prompts, ensuring PDF numbers always match
- * the board positions in ascending order.
+ * Assigns each question its true 1-based board slot number (`index + 1`) — or
+ * US state code & name in `us_states` mode — before optionally filtering to
+ * populated prompts, ensuring PDF labels always match board positions.
  */
 export function prepareQuestionsForExport(
   questions: Question[],
-  filterMode: 'all' | 'populated_only' = 'all'
+  filterMode: 'all' | 'populated_only' = 'all',
+  deckFormat: DeckFormat = 'blocks'
 ): NumberedExportQuestion[] {
-  const numbered = questions.map((question, index) => ({
-    question,
-    blockNumber: index + 1,
-  }));
+  const numbered = questions.map((question, index) => {
+    if (deckFormat === 'us_states') {
+      const st = US_STATES[index];
+      return {
+        question,
+        blockNumber: index + 1,
+        slotLabel: st ? st.id : `#${index + 1}`,
+        stateName: st?.name,
+      };
+    }
+    return {
+      question,
+      blockNumber: index + 1,
+      slotLabel: `#${index + 1}`,
+    };
+  });
 
   if (filterMode === 'populated_only') {
     const populated = numbered.filter(
@@ -162,9 +180,11 @@ export function generateCheatSheetPdf(options: DeckPdfOptions): { doc: jsPDF; fi
     includeExplanations = true,
     includeOptionsList = true,
     filterMode = 'all',
+    deckFormat = 'blocks',
   } = options;
 
-  const itemsToExport = prepareQuestionsForExport(questions, filterMode);
+  const isStateMode = deckFormat === 'us_states';
+  const itemsToExport = prepareQuestionsForExport(questions, filterMode, deckFormat);
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -220,7 +240,7 @@ export function generateCheatSheetPdf(options: DeckPdfOptions): { doc: jsPDF; fi
   let currentY = topMargin + headerHeight + 3.5;
   drawHeader();
 
-  itemsToExport.forEach(({ question: q, blockNumber: questionNumber }) => {
+  itemsToExport.forEach(({ question: q, slotLabel, stateName }) => {
     const typeMeta = getQuestionTypeDisplay(q.type);
     const answerInfo = getQuestionAnswer(q);
     const promptRaw = q.title || '(Blank Question)';
@@ -263,12 +283,16 @@ export function generateCheatSheetPdf(options: DeckPdfOptions): { doc: jsPDF; fi
     const noteLines = noteText ? doc.splitTextToSize(noteText, contentWidth - 14) : [];
 
     // Compute dynamic row height
+    const stateHeaderHeight = stateName ? 3.2 : 0;
     const promptHeight = promptLines.length * 3.5;
     const optionsHeight = optionsLines.length > 0 ? optionsLines.length * 2.8 + 1 : 0;
     const answerHeight = answerLines.length * 3.4 + 2.5;
     const noteHeight = noteLines.length > 0 ? noteLines.length * 2.6 + 1 : 0;
     const padding = 5;
-    const cardHeight = Math.max(14, promptHeight + optionsHeight + answerHeight + noteHeight + padding);
+    const cardHeight = Math.max(
+      14,
+      stateHeaderHeight + promptHeight + optionsHeight + answerHeight + noteHeight + padding
+    );
 
     // Break page if necessary
     if (currentY + cardHeight > maxContentY) {
@@ -283,14 +307,23 @@ export function generateCheatSheetPdf(options: DeckPdfOptions): { doc: jsPDF; fi
     doc.setLineWidth(0.3);
     doc.roundedRect(marginX, currentY, contentWidth, cardHeight, 2, 2, 'FD');
 
-    // Number Badge (#1)
-    doc.setFillColor(241, 245, 249);
-    doc.setDrawColor(203, 213, 225);
+    // Slot Badge (#1 or TX)
+    if (isStateMode) {
+      doc.setFillColor(238, 242, 255);
+      doc.setDrawColor(165, 180, 252);
+    } else {
+      doc.setFillColor(241, 245, 249);
+      doc.setDrawColor(203, 213, 225);
+    }
     doc.roundedRect(marginX + 2.5, currentY + 2.5, 12, 6.5, 1.5, 1.5, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
-    doc.setTextColor(30, 41, 59);
-    doc.text(`#${questionNumber}`, marginX + 8.5, currentY + 6.8, { align: 'center' });
+    if (isStateMode) {
+      doc.setTextColor(55, 48, 163);
+    } else {
+      doc.setTextColor(30, 41, 59);
+    }
+    doc.text(slotLabel, marginX + 8.5, currentY + 6.8, { align: 'center' });
 
     // Type Badge
     const typeLabel = typeMeta.label.length > 14 ? typeMeta.label.slice(0, 12) + '…' : typeMeta.label;
@@ -302,16 +335,25 @@ export function generateCheatSheetPdf(options: DeckPdfOptions): { doc: jsPDF; fi
     doc.setTextColor(...typeMeta.text);
     doc.text(typeLabel, marginX + 26.5, currentY + 6.8, { align: 'center' });
 
-    // Reward Coins (right)
-    if (q.rewardCoins) {
+    // Reward Coins (right, omitted in state mode)
+    if (!isStateMode && q.rewardCoins) {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(6.5);
       doc.setTextColor(180, 83, 9);
       doc.text(`★ ${q.rewardCoins}`, pageWidth - marginX - 3.5, currentY + 6.8, { align: 'right' });
     }
 
-    // Prompt lines
+    // Optional State Name header line above prompt
     let textY = currentY + 5.8;
+    if (stateName) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(67, 56, 202);
+      doc.text(stateName, marginX + 39, currentY + 4.8);
+      textY = currentY + 8.0;
+    }
+
+    // Prompt lines
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.8);
     doc.setTextColor(15, 23, 42);
@@ -405,10 +447,11 @@ export function generateCardPagesPdf(options: DeckPdfOptions): { doc: jsPDF; fil
     includeExplanations = true,
     showFoldLine = true,
     filterMode = 'all',
+    deckFormat = 'blocks',
   } = options;
 
-
-  const itemsToExport = prepareQuestionsForExport(questions, filterMode);
+  const isStateMode = deckFormat === 'us_states';
+  const itemsToExport = prepareQuestionsForExport(questions, filterMode, deckFormat);
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -421,7 +464,7 @@ export function generateCardPagesPdf(options: DeckPdfOptions): { doc: jsPDF; fil
   const marginX = 16;
   const contentWidth = pageWidth - marginX * 2;
 
-  itemsToExport.forEach(({ question: q, blockNumber: questionNumber }, index) => {
+  itemsToExport.forEach(({ question: q, blockNumber: questionNumber, slotLabel, stateName }, index) => {
     if (index > 0) {
       doc.addPage(pageFormat, 'portrait');
     }
@@ -468,28 +511,49 @@ export function generateCardPagesPdf(options: DeckPdfOptions): { doc: jsPDF; fil
     // ─────────────────────────────────────────────────────────────
     const stripY = 32;
 
-    // Number Badge (e.g., QUESTION #1)
-    doc.setFillColor(254, 243, 199);
-    doc.setDrawColor(245, 158, 11);
-    doc.roundedRect(marginX, stripY, 34, 9, 2, 2, 'FD');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(146, 64, 14);
-    doc.text(`QUESTION #${questionNumber}`, marginX + 17, stripY + 6, { align: 'center' });
+    // Number / State Badge
+    if (isStateMode && stateName) {
+      const stateBadgeW = 52;
+      doc.setFillColor(238, 242, 255);
+      doc.setDrawColor(165, 180, 252);
+      doc.roundedRect(marginX, stripY, stateBadgeW, 9, 2, 2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(55, 48, 163);
+      doc.text(`${slotLabel} — ${stateName.toUpperCase()}`, marginX + stateBadgeW / 2, stripY + 6, { align: 'center' });
 
-    // Question Type Pill
-    const pillWidth = 46;
-    doc.setFillColor(...typeMeta.bg);
-    doc.setDrawColor(...typeMeta.border);
-    doc.roundedRect(marginX + 38, stripY, pillWidth, 9, 2, 2, 'FD');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
-    doc.setTextColor(...typeMeta.text);
-    doc.text(typeMeta.label, marginX + 38 + pillWidth / 2, stripY + 6, { align: 'center' });
+      // Question Type Pill
+      const pillWidth = 46;
+      doc.setFillColor(...typeMeta.bg);
+      doc.setDrawColor(...typeMeta.border);
+      doc.roundedRect(marginX + 56, stripY, pillWidth, 9, 2, 2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...typeMeta.text);
+      doc.text(typeMeta.label, marginX + 56 + pillWidth / 2, stripY + 6, { align: 'center' });
+    } else {
+      doc.setFillColor(254, 243, 199);
+      doc.setDrawColor(245, 158, 11);
+      doc.roundedRect(marginX, stripY, 34, 9, 2, 2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(146, 64, 14);
+      doc.text(`QUESTION #${questionNumber}`, marginX + 17, stripY + 6, { align: 'center' });
+
+      // Question Type Pill
+      const pillWidth = 46;
+      doc.setFillColor(...typeMeta.bg);
+      doc.setDrawColor(...typeMeta.border);
+      doc.roundedRect(marginX + 38, stripY, pillWidth, 9, 2, 2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...typeMeta.text);
+      doc.text(typeMeta.label, marginX + 38 + pillWidth / 2, stripY + 6, { align: 'center' });
+    }
 
     // Category / Coins Tag (Right side)
     const categoryLabel = q.category ? q.category.replace(/_/g, ' ').toUpperCase() : 'GENERAL';
-    const coinsLabel = q.rewardCoins ? `★ ${q.rewardCoins} COINS` : '';
+    const coinsLabel = !isStateMode && q.rewardCoins ? `★ ${q.rewardCoins} COINS` : '';
     const metaString = coinsLabel ? `${categoryLabel}  •  ${coinsLabel}` : categoryLabel;
 
     doc.setFont('helvetica', 'bold');
@@ -755,7 +819,9 @@ export function generateCardPagesPdf(options: DeckPdfOptions): { doc: jsPDF; fil
     doc.setFontSize(6.5);
     doc.setTextColor(148, 163, 184);
     doc.text(
-      `Superstar ESL Quiz • Block #${questionNumber}`,
+      isStateMode && stateName
+        ? `Superstar ESL Quiz • ${stateName} (${slotLabel})`
+        : `Superstar ESL Quiz • Block #${questionNumber}`,
       marginX,
       pageHeight - 4
     );

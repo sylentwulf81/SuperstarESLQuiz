@@ -96,13 +96,13 @@ export interface PreparedShufflePlan {
   optionOrders: Record<number, number[]>; // keyed by oldIdx for multiple_choice questions
 }
 
-/** Whether Auto-Shuffle is enabled for a theme (defaults to true). */
+/** Whether Auto-Shuffle is enabled for a theme (Invade the USA defaults to pinned-to-states; others default to true). */
 export function isAutoShuffleEnabled(theme: GameTheme): boolean {
   try {
     const savedPref = localStorage.getItem(`mp_shuffle_blocks_${theme}`);
     if (savedPref !== null) return savedPref === 'true';
   } catch {}
-  return true;
+  return theme !== 'alien_invasion';
 }
 
 function exactQuestionSignature(q: Question): string {

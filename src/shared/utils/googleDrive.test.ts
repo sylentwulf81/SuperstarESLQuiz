@@ -402,4 +402,28 @@ describe('googleDrive storage client', () => {
     expect(hasValidDriveToken('teacher@example.com')).toBe(false);
     expect(localStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)).toBeNull();
   });
+
+  it('round-trips deck format metadata for us_states decks', async () => {
+    const mock = createDriveFetchMock();
+    vi.stubGlobal('fetch', mock.fetchMock);
+    setDriveAccessToken('token_123', 'teacher@example.com');
+
+    const saved = await saveQuestionBankToDrive(
+      'user_1',
+      {
+        id: 'deck_usa',
+        name: 'US States Grammar',
+        lessonGoal: 'Practice states',
+        format: 'us_states',
+        questions: [makeQuestion(0, 'Alaska question')],
+      },
+      'teacher@example.com'
+    );
+    expect(saved.saved?.format).toBe('us_states');
+
+    const listed = await listQuestionBanksFromDrive('user_1', 'teacher@example.com');
+    expect(listed).toHaveLength(1);
+    expect(listed[0].id).toBe('deck_usa');
+    expect(listed[0].format).toBe('us_states');
+  });
 });

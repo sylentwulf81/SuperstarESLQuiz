@@ -53,11 +53,14 @@ export interface Team {
   customImageUrl?: string;
 }
 
+export type DeckFormat = 'blocks' | 'us_states';
+
 export type QuestionType = 'multiple_choice' | 'true_false' | 'open_trivia' | 'unscramble' | 'mystery_card';
 
 export interface BaseQuestion {
   id: number;
   blockNumber: number;
+  stateId?: string;
   type: QuestionType;
   title: string;
   category: 'holiday_trivia' | 'vocabulary' | 'spelling' | 'mystery' | 'carol' | 'grammar' | 'true_false' | string;

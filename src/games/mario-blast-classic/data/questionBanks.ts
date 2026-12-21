@@ -1,4 +1,4 @@
-import { OpenTriviaQuestion, Question } from '@/shared/types';
+import { DeckFormat, OpenTriviaQuestion, Question } from '@/shared/types';
 import { CLASSIC_QUESTIONS } from './classicQuestions';
 import { DEFAULT_CLASSIC_LESSON_GOAL } from './classicLesson';
 import { SUMMER_QUESTIONS } from '@/games/mario-party-quiz/data/summerQuestions';
@@ -11,6 +11,7 @@ export interface QuestionBank {
   name: string;
   lessonGoal: string;
   questions: Question[];
+  format?: DeckFormat;
 }
 
 type PromptRow = [prompt: string, answer: string];
@@ -158,42 +159,49 @@ export const STARTER_QUESTION_BANKS: QuestionBank[] = [
     id: 'starter-have-you-ever',
     name: 'Have you ever…?',
     lessonGoal: DEFAULT_CLASSIC_LESSON_GOAL,
+    format: 'blocks',
     questions: CLASSIC_QUESTIONS,
   },
   {
     id: 'starter-past-present-future',
     name: 'Past, present, future',
     lessonGoal: 'Past, present, or future?',
+    format: 'blocks',
     questions: toQuestions(PAST_PRESENT_FUTURE),
   },
   {
     id: 'starter-will-vs-would',
     name: 'Will or would',
     lessonGoal: 'Will or would?',
+    format: 'blocks',
     questions: toQuestions(WILL_OR_WOULD),
   },
   {
     id: 'starter-summer-esl',
     name: 'Summer ESL & Trivia',
     lessonGoal: '',
+    format: 'blocks',
     questions: SUMMER_QUESTIONS,
   },
   {
     id: 'starter-winter-holiday',
     name: 'Winter & Holiday Trivia',
     lessonGoal: '',
+    format: 'blocks',
     questions: DEFAULT_QUESTIONS,
   },
   {
     id: 'starter-halloween-esl',
     name: 'Halloween Spooky ESL',
     lessonGoal: '',
+    format: 'blocks',
     questions: HALLOWEEN_QUESTIONS,
   },
   {
     id: 'starter-invade-the-usa',
     name: 'Invade the USA (50 States)',
     lessonGoal: '',
+    format: 'us_states',
     questions: INVASION_DEFAULT_GAME_QUESTIONS,
   },
 ];

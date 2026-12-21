@@ -22,7 +22,7 @@ import {
   saveQuestionBankToDrive,
   saveQuestionsToDrive,
 } from '@/shared/utils/googleDrive';
-import { Question, GameTheme } from '@/shared/types';
+import { DeckFormat, Question, GameTheme } from '@/shared/types';
 
 interface AuthContextType {
   user: User | null;
@@ -49,6 +49,7 @@ interface AuthContextType {
     questions: Question[];
     folder?: string;
     description?: string;
+    format?: DeckFormat;
     updatedAt?: string;
   }) => Promise<{ success: boolean; bank?: CloudQuestionBank; error?: string }>;
   listQuestionBanks: () => Promise<CloudQuestionBank[]>;
@@ -218,7 +219,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const handleSaveBank = useCallback(async (
-    bank: { id?: string; name: string; lessonGoal: string; questions: Question[]; folder?: string; description?: string; updatedAt?: string }
+    bank: { id?: string; name: string; lessonGoal: string; questions: Question[]; folder?: string; description?: string; format?: DeckFormat; updatedAt?: string }
   ): Promise<{ success: boolean; bank?: CloudQuestionBank; error?: string }> => {
     const currentUser = userRef.current;
     if (!currentUser || currentUser.isAnonymous) {

@@ -29,10 +29,12 @@ import {
   Play,
   Plus,
   MoreHorizontal,
+  Search,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   BlockState,
+  DeckFormat,
   GameQuestion,
   QuestionType,
   MultipleChoiceQuestion,
@@ -41,7 +43,9 @@ import {
   UnscrambleQuestion,
   GameTheme,
   MarioMode,
+  UNIFIED_MARIO_DECK_THEME,
 } from '@/shared/types';
+import { US_STATES } from '@/shared/usStates';
 import { THEME_UI } from '@/shared/themeMeta';
 import { sounds } from '@/shared/utils/sound';
 import { useAuth } from '@/shared/context/AuthContext';
@@ -53,11 +57,12 @@ import { DEFAULT_CLASSIC_LESSON_GOAL } from '@/games/mario-blast-classic/data/cl
 import { legacySlashesToMarks } from '@/shared/markedPrompt';
 import { PromptMarkField } from './PromptMarkField';
 import { MyDecksPanel } from '@/shared/decks/MyDecksPanel';
-import { Deck, normalizeQuestionSync, persistDeck } from '@/shared/decks/deckLibrary';
+import { Deck, normalizeQuestionSync, persistDeck, saveWorkingDeckLocal } from '@/shared/decks/deckLibrary';
+import { adaptQuestionsToUsStates, getDeckFormat, getFormatForTheme } from '@/shared/decks/deckFormat';
 import { QuestionBank } from '@/games/mario-blast-classic/data/questionBanks';
 import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
 import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
-import { clearPreparedShufflePlan, makeBlankQuestion } from '../createBlocks';
+import { clearPreparedShufflePlan, isAutoShuffleEnabled, makeBlankQuestion } from '../createBlocks';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/components/ui/toggle-group';
 import { DEFAULT_QUESTIONS } from '../data/questions';
 import { SUMMER_QUESTIONS } from '../data/summerQuestions';
@@ -132,7 +137,20 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
 }) {
   useBodyScrollLock();
   const effectiveMode: MarioMode = mode ?? (theme === 'classic' ? 'classic' : 'blast');
-  const { user, isLoggedIn, driveConnected, loginWithGoogle, reconnectDrive, saveQuestionBank } = useAuth();
+  const { user, isLoggedIn, driveConnected, loginWithGoogle, reconnectDrive, saveQuestionBank, saveQuestionsCloud } = useAuth();
+
+  const hostFormat: DeckFormat = getFormatForTheme(theme);
+  const otherTheme: GameTheme = hostFormat === 'us_states' ? UNIFIED_MARIO_DECK_THEME : 'alien_invasion';
+  const [activeCategory, setActiveCategory] = useState<DeckFormat>(hostFormat);
+  const [otherActiveBankId, setOtherActiveBankId] = useState<string | undefined>(() => {
+    try {
+      return localStorage.getItem(`mp_active_bank_id_${otherTheme}`) || undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const [detachedBlocks, setDetachedBlocks] = useState<BlockState[]>([]);
+  const [stateSearch, setStateSearch] = useState('');
 
   const [internalBankId, setInternalBankId] = useState<string | undefined>(activeBankId);
   const [internalBankName, setInternalBankName] = useState<string | undefined>(activeBankName);
@@ -150,6 +168,15 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   const [view, setView] = useState<'decks' | 'editor'>('decks');
   // Deck open in the Question Editor; its questions and details autosave back into it
   const [editingDeck, setEditingDeck] = useState<Deck | null>(null);
+  const editorFormat: DeckFormat = editingDeck ? getDeckFormat(editingDeck) : hostFormat;
+  const isStateMode = editorFormat === 'us_states';
+  const isDetachedEditor = Boolean(editingDeck && editorFormat !== hostFormat);
+  const activeBlocks = isDetachedEditor ? detachedBlocks : blocks;
+  const effectiveEditorTheme: GameTheme = isStateMode
+    ? 'alien_invasion'
+    : theme === 'alien_invasion'
+    ? UNIFIED_MARIO_DECK_THEME
+    : theme;
   const [deckSaveState, setDeckSaveState] = useState<'saved' | 'saving' | 'local_only' | 'error'>('saved');
   const [editorEditVersion, setEditorEditVersion] = useState(0);
   const [isExportPdfOpen, setIsExportPdfOpen] = useState(false);
@@ -179,36 +206,35 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   const [typeFilter, setTypeFilter] = useState<'all' | QuestionType>('all');
   const [sortByType, setSortByType] = useState<boolean>(false);
 
-  // The open deck owns its size; shuffle preference is synced with localStorage
-  const totalCount = blocks.length;
-  const [deckSizeInput, setDeckSizeInput] = useState<string>(() => String(blocks.length));
+  // The open deck owns its size; shuffle preference is synced with localStorage per effective editor theme
+  const totalCount = activeBlocks.length;
+  const [deckSizeInput, setDeckSizeInput] = useState<string>(() => String(activeBlocks.length));
   useEffect(() => {
     setDeckSizeInput(String(totalCount));
   }, [totalCount]);
 
-  const [isShuffleEnabled, setIsShuffleEnabled] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem(`mp_shuffle_blocks_${theme}`);
-      if (saved !== null) return saved === 'true';
-    } catch {}
-    return true;
-  });
+  const [isShuffleEnabled, setIsShuffleEnabled] = useState<boolean>(() => isAutoShuffleEnabled(effectiveEditorTheme));
+  useEffect(() => {
+    setIsShuffleEnabled(isAutoShuffleEnabled(effectiveEditorTheme));
+  }, [effectiveEditorTheme]);
 
   const handleSetShuffle = useCallback((shuffle: boolean) => {
     sounds.playClick();
     setIsShuffleEnabled(shuffle);
     try {
-      localStorage.setItem(`mp_shuffle_blocks_${theme}`, String(shuffle));
+      localStorage.setItem(`mp_shuffle_blocks_${effectiveEditorTheme}`, String(shuffle));
     } catch {}
     if (!shuffle) {
-      clearPreparedShufflePlan(theme);
+      clearPreparedShufflePlan(effectiveEditorTheme);
     }
-    onPreparedShuffleChange?.();
-  }, [theme, onPreparedShuffleChange]);
+    if (effectiveEditorTheme === theme) {
+      onPreparedShuffleChange?.();
+    }
+  }, [effectiveEditorTheme, theme, onPreparedShuffleChange]);
 
   const currentBlock = useMemo(() => {
-    return blocks.find(b => b.id === selectedBlockId) || blocks[0];
-  }, [blocks, selectedBlockId]);
+    return activeBlocks.find(b => b.id === selectedBlockId) || activeBlocks[0];
+  }, [activeBlocks, selectedBlockId]);
 
   // Working copy of currently active block question
   const [editingQuestion, setEditingQuestion] = useState<GameQuestion>(() => {
@@ -229,10 +255,16 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   const autosaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isDirtyRef = useRef<boolean>(false);
   const undoHistoryRef = useRef<{ blockId: number; question: GameQuestion } | null>(null);
-  const latestBlocksRef = useRef<BlockState[]>(blocks);
-  latestBlocksRef.current = blocks;
+  const latestBlocksRef = useRef<BlockState[]>(activeBlocks);
+  latestBlocksRef.current = activeBlocks;
   const editingDeckRef = useRef<Deck | null>(editingDeck);
   editingDeckRef.current = editingDeck;
+  const isDetachedEditorRef = useRef<boolean>(isDetachedEditor);
+  isDetachedEditorRef.current = isDetachedEditor;
+  const otherActiveBankIdRef = useRef<string | undefined>(otherActiveBankId);
+  otherActiveBankIdRef.current = otherActiveBankId;
+  const otherThemeRef = useRef<GameTheme>(otherTheme);
+  otherThemeRef.current = otherTheme;
   const viewRef = useRef<'decks' | 'editor'>(view);
   viewRef.current = view;
   const hasUnsavedEditorChangesRef = useRef<boolean>(false);
@@ -259,6 +291,18 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     return normalizeQuestionSync(q);
   }, []);
 
+  // Helper to apply single-block update to either detached or host blocks
+  const applyBlockUpdate = useCallback(
+    (targetBlockId: number, sanitized: GameQuestion) => {
+      if (isDetachedEditorRef.current) {
+        setDetachedBlocks(prev => prev.map(b => (b.id === targetBlockId ? { ...b, question: sanitized } : b)));
+      } else {
+        onUpdateBlockQuestion(targetBlockId, sanitized);
+      }
+    },
+    [onUpdateBlockQuestion]
+  );
+
   // Flush pending save immediately
   const flushSave = useCallback(() => {
     if (debounceTimerRef.current) {
@@ -271,17 +315,18 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       latestBlocksRef.current = latestBlocksRef.current.map(b =>
         b.id === targetBlockId ? { ...b, question: sanitized } : b
       );
-      onUpdateBlockQuestion(targetBlockId, sanitized);
+      applyBlockUpdate(targetBlockId, sanitized);
       isDirtyRef.current = false;
       hasUnsavedEditorChangesRef.current = true;
       setSaveStatus('saved');
     }
-  }, [onUpdateBlockQuestion, sanitizeQuestion]);
+  }, [applyBlockUpdate, sanitizeQuestion]);
 
   // When the deck is replaced from outside (library load, new deck), show the new
   // block's question instead of keeping the previous deck's draft in the editor.
   useEffect(() => {
-    if (selectedBlockId > blocks.length) {
+    if (!currentBlock) return;
+    if (selectedBlockId > activeBlocks.length) {
       activeBlockIdRef.current = 1;
       setSelectedBlockId(1);
       return;
@@ -292,14 +337,15 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     const q = { ...latest };
     setEditingQuestion(q);
     editingQuestionRef.current = latest;
-  }, [blocks, currentBlock, selectedBlockId]);
+  }, [activeBlocks, currentBlock, selectedBlockId]);
 
   // Grow with blank blocks; shrinking only removes trailing blocks that are still empty
   const handleTotalCountChange = useCallback((newCount: number) => {
+    if (isStateMode) return;
     const clamped = Math.max(10, Math.min(60, newCount));
-    if (clamped === blocks.length) return;
+    if (clamped === activeBlocks.length) return;
     flushSave();
-    const currentQuestions = blocks.map(b => (b.id === selectedBlockId ? sanitizeQuestion(editingQuestionRef.current) : b.question));
+    const currentQuestions = activeBlocks.map(b => (b.id === selectedBlockId ? sanitizeQuestion(editingQuestionRef.current) : b.question));
     const dropped = currentQuestions.slice(clamped);
     if (dropped.some(q => q.type === 'mystery_card' || (q.title && q.title.trim().length > 0))) {
       toast.error('Those blocks have questions', {
@@ -316,8 +362,10 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       isIncorrectCleared: false,
       question: { ...q, id: idx + 1, blockNumber: idx + 1 },
     }));
-    if (onReorderBlocks) {
-      latestBlocksRef.current = resizedBlocks;
+    latestBlocksRef.current = resizedBlocks;
+    if (isDetachedEditorRef.current) {
+      setDetachedBlocks(resizedBlocks);
+    } else if (onReorderBlocks) {
       onReorderBlocks(resizedBlocks);
     } else if (onResizeBlocks) {
       onResizeBlocks(clamped);
@@ -328,7 +376,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     }
     hasUnsavedEditorChangesRef.current = true;
     setEditorEditVersion(v => v + 1);
-  }, [blocks, selectedBlockId, flushSave, sanitizeQuestion, onReorderBlocks, onResizeBlocks]);
+  }, [isStateMode, activeBlocks, selectedBlockId, flushSave, sanitizeQuestion, onReorderBlocks, onResizeBlocks]);
 
   const commitDeckSizeInput = useCallback(() => {
     const val = parseInt(deckSizeInput, 10);
@@ -365,11 +413,11 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       latestBlocksRef.current = latestBlocksRef.current.map(b =>
         b.id === targetBlockId ? { ...b, question: sanitized } : b
       );
-      onUpdateBlockQuestion(targetBlockId, sanitized);
+      applyBlockUpdate(targetBlockId, sanitized);
       isDirtyRef.current = false;
       setSaveStatus('saved');
     }, 350);
-  }, [onUpdateBlockQuestion, sanitizeQuestion]);
+  }, [applyBlockUpdate, sanitizeQuestion]);
 
   // Flush unsaved draft & deck edits on unmount or browser tab close/reload
   useEffect(() => {
@@ -388,7 +436,9 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
         latestBlocksRef.current = latestBlocksRef.current.map(b =>
           b.id === targetBlockId ? { ...b, question: sanitized } : b
         );
-        onUpdateBlockQuestionRef.current(targetBlockId, sanitized);
+        if (!isDetachedEditorRef.current) {
+          onUpdateBlockQuestionRef.current(targetBlockId, sanitized);
+        }
         isDirtyRef.current = false;
         hasUnsavedEditorChangesRef.current = true;
       }
@@ -420,7 +470,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     activeBlockIdRef.current = newId;
     setSelectedBlockId(newId);
 
-    const targetBlock = blocks.find(b => b.id === newId);
+    const targetBlock = activeBlocks.find(b => b.id === newId);
     if (targetBlock) {
       const q = { ...targetBlock.question };
       setEditingQuestion(q);
@@ -437,19 +487,78 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   };
 
   const handleNextBlock = () => {
-    if (selectedBlockId < blocks.length) {
+    if (selectedBlockId < activeBlocks.length) {
       handleSelectBlock(selectedBlockId + 1);
     }
   };
 
+  // Swap two US state slots without shifting any neighboring states
+  const handleSwapStates = useCallback((fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= activeBlocks.length || toIndex >= activeBlocks.length) return;
+    flushSave();
+    sounds.playClick();
+
+    const currentQuestions = activeBlocks.map(b => (b.id === selectedBlockId ? editingQuestionRef.current : b.question));
+    const fromQ = currentQuestions[fromIndex];
+    const toQ = currentQuestions[toIndex];
+    const fromState = US_STATES[fromIndex];
+    const toState = US_STATES[toIndex];
+
+    const updatedQuestions = [...currentQuestions];
+    updatedQuestions[fromIndex] = {
+      ...toQ,
+      id: fromIndex + 1,
+      blockNumber: fromIndex + 1,
+      stateId: fromState?.id,
+    };
+    updatedQuestions[toIndex] = {
+      ...fromQ,
+      id: toIndex + 1,
+      blockNumber: toIndex + 1,
+      stateId: toState?.id,
+    };
+
+    const nextBlocks: BlockState[] = updatedQuestions.map((q, idx) => ({
+      ...activeBlocks[idx],
+      id: idx + 1,
+      question: q,
+    }));
+
+    latestBlocksRef.current = nextBlocks;
+    if (isDetachedEditorRef.current) {
+      setDetachedBlocks(nextBlocks);
+    } else if (onReorderBlocks) {
+      onReorderBlocks(nextBlocks);
+    } else {
+      nextBlocks.forEach(b => onUpdateBlockQuestion(b.id, b.question));
+    }
+
+    const newTargetId = toIndex + 1;
+    activeBlockIdRef.current = newTargetId;
+    setSelectedBlockId(newTargetId);
+    const newQ = { ...nextBlocks[toIndex].question };
+    setEditingQuestion(newQ);
+    editingQuestionRef.current = newQ;
+    isDirtyRef.current = false;
+    hasUnsavedEditorChangesRef.current = true;
+    setEditorEditVersion(v => v + 1);
+    setSaveStatus('saved');
+
+    toast.info(
+      fromState && toState
+        ? `Swapped ${fromState.name} (${fromState.id}) ↔ ${toState.name} (${toState.id})`
+        : `Swapped slot #${fromIndex + 1} ↔ #${toIndex + 1}`
+    );
+  }, [activeBlocks, selectedBlockId, flushSave, onReorderBlocks, onUpdateBlockQuestion]);
+
   // Reorder / Shift blocks
   const handleReorder = useCallback((fromIndex: number, toIndex: number) => {
-    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= blocks.length || toIndex >= blocks.length) return;
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= activeBlocks.length || toIndex >= activeBlocks.length) return;
     flushSave();
     sounds.playClick();
 
     // Reconstruct list with current unsaved draft for selected block if any
-    const currentQuestions = blocks.map(b => (b.id === selectedBlockId ? editingQuestionRef.current : b.question));
+    const currentQuestions = activeBlocks.map(b => (b.id === selectedBlockId ? editingQuestionRef.current : b.question));
     const moved = currentQuestions[fromIndex];
     const updatedQuestions = [...currentQuestions];
     updatedQuestions.splice(fromIndex, 1);
@@ -457,7 +566,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
 
     // Re-index all blocks 1..N
     const reindexedBlocks: BlockState[] = updatedQuestions.map((q, idx) => ({
-      ...blocks[idx],
+      ...activeBlocks[idx],
       id: idx + 1,
       question: {
         ...q,
@@ -466,11 +575,12 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       },
     }));
 
-    if (onReorderBlocks) {
-      latestBlocksRef.current = reindexedBlocks;
+    latestBlocksRef.current = reindexedBlocks;
+    if (isDetachedEditorRef.current) {
+      setDetachedBlocks(reindexedBlocks);
+    } else if (onReorderBlocks) {
       onReorderBlocks(reindexedBlocks);
     } else {
-      latestBlocksRef.current = reindexedBlocks;
       reindexedBlocks.forEach(b => onUpdateBlockQuestion(b.id, b.question));
     }
 
@@ -486,21 +596,22 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     setSaveStatus('saved');
 
     toast.info(`Moved Question to Block #${newTargetId}`);
-  }, [blocks, selectedBlockId, flushSave, onReorderBlocks, onUpdateBlockQuestion]);
+  }, [activeBlocks, selectedBlockId, flushSave, onReorderBlocks, onUpdateBlockQuestion]);
 
   const handleShiftBlock = (direction: 'left' | 'right') => {
-    const currentIndex = blocks.findIndex(b => b.id === selectedBlockId);
+    const currentIndex = activeBlocks.findIndex(b => b.id === selectedBlockId);
     if (currentIndex === -1) return;
     const targetIndex = direction === 'left' ? currentIndex - 1 : currentIndex + 1;
     handleReorder(currentIndex, targetIndex);
   };
 
   const handleInsertQuestionAfter = useCallback((afterId: number) => {
+    if (isStateMode) return;
     flushSave();
     sounds.playPowerUp();
 
-    const currentQuestions = blocks.map(b => (b.id === selectedBlockId ? editingQuestionRef.current : b.question));
-    const targetIdx = blocks.findIndex(b => b.id === afterId);
+    const currentQuestions = activeBlocks.map(b => (b.id === selectedBlockId ? editingQuestionRef.current : b.question));
+    const targetIdx = activeBlocks.findIndex(b => b.id === afterId);
     const insertIdx = targetIdx !== -1 ? targetIdx + 1 : currentQuestions.length;
 
     const newBlankQ = makeBlankQuestion(insertIdx);
@@ -509,7 +620,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     updatedQuestions.splice(insertIdx, 0, newBlankQ);
 
     const reindexedBlocks: BlockState[] = updatedQuestions.map((q, idx) => ({
-      ...blocks[Math.min(idx, blocks.length - 1)],
+      ...activeBlocks[Math.min(idx, activeBlocks.length - 1)],
       id: idx + 1,
       question: {
         ...q,
@@ -518,11 +629,12 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       },
     }));
 
-    if (onReorderBlocks) {
-      latestBlocksRef.current = reindexedBlocks;
+    latestBlocksRef.current = reindexedBlocks;
+    if (isDetachedEditorRef.current) {
+      setDetachedBlocks(reindexedBlocks);
+    } else if (onReorderBlocks) {
       onReorderBlocks(reindexedBlocks);
     } else if (onResizeBlocks) {
-      latestBlocksRef.current = reindexedBlocks;
       onResizeBlocks(reindexedBlocks.length);
       reindexedBlocks.forEach(b => onUpdateBlockQuestion(b.id, b.question));
     }
@@ -538,25 +650,26 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     setSaveStatus('saved');
 
     toast.success(`Inserted New Question at Block #${newTargetId}!`);
-  }, [blocks, selectedBlockId, flushSave, onReorderBlocks, onUpdateBlockQuestion, onResizeBlocks]);
+  }, [isStateMode, activeBlocks, selectedBlockId, flushSave, onReorderBlocks, onUpdateBlockQuestion, onResizeBlocks]);
 
   const handleDeleteCurrentBlock = useCallback(() => {
-    if (blocks.length <= 1) {
+    if (isStateMode) return;
+    if (activeBlocks.length <= 1) {
       toast.error('Cannot delete the only question block');
       return;
     }
     flushSave();
     sounds.playResetDeck();
 
-    const currentIndex = blocks.findIndex(b => b.id === selectedBlockId);
+    const currentIndex = activeBlocks.findIndex(b => b.id === selectedBlockId);
     if (currentIndex === -1) return;
 
-    const currentQuestions = blocks.map(b => (b.id === selectedBlockId ? editingQuestionRef.current : b.question));
+    const currentQuestions = activeBlocks.map(b => (b.id === selectedBlockId ? editingQuestionRef.current : b.question));
     const updatedQuestions = [...currentQuestions];
     updatedQuestions.splice(currentIndex, 1);
 
     const reindexedBlocks: BlockState[] = updatedQuestions.map((q, idx) => ({
-      ...blocks[Math.min(idx, blocks.length - 1)],
+      ...activeBlocks[Math.min(idx, activeBlocks.length - 1)],
       id: idx + 1,
       question: {
         ...q,
@@ -565,11 +678,12 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       },
     }));
 
-    if (onReorderBlocks) {
-      latestBlocksRef.current = reindexedBlocks;
+    latestBlocksRef.current = reindexedBlocks;
+    if (isDetachedEditorRef.current) {
+      setDetachedBlocks(reindexedBlocks);
+    } else if (onReorderBlocks) {
       onReorderBlocks(reindexedBlocks);
     } else if (onResizeBlocks) {
-      latestBlocksRef.current = reindexedBlocks;
       reindexedBlocks.forEach(b => onUpdateBlockQuestion(b.id, b.question));
       onResizeBlocks(reindexedBlocks.length);
     }
@@ -586,7 +700,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     setSaveStatus('saved');
 
     toast.info(`Deleted Question Block #${selectedBlockId}`);
-  }, [blocks, selectedBlockId, flushSave, onReorderBlocks, onUpdateBlockQuestion, onResizeBlocks]);
+  }, [isStateMode, activeBlocks, selectedBlockId, flushSave, onReorderBlocks, onUpdateBlockQuestion, onResizeBlocks]);
 
   // Questions as they stand, including an unflushed draft in the editor
   const currentQuestions = useCallback(() => {
@@ -601,6 +715,16 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     const canCloudSave = isLoggedIn && driveConnected;
     try {
       const result = await persistDeck({ ...deck, questions }, canCloudSave ? saveQuestionBank : undefined);
+      if (isDetachedEditorRef.current && deck.id === otherActiveBankIdRef.current) {
+        void saveWorkingDeckLocal({
+          theme: otherThemeRef.current,
+          questions: result.deck.questions,
+          lessonGoal: result.deck.lessonGoal,
+          activeBankId: result.deck.id,
+          activeBankName: result.deck.name,
+          updatedAt: result.deck.updatedAt,
+        });
+      }
       if (attemptId !== saveAttemptIdRef.current) {
         return result.savedLocally || result.savedToCloud;
       }
@@ -672,27 +796,76 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     onApplyQuestionBank?.(deck.questions, deck.lessonGoal, deck.name, deck.id);
   };
 
+  const handleLoadOtherCategory = useCallback(async (deck: QuestionBank, targetFormat: DeckFormat) => {
+    const normalizedQuestions =
+      targetFormat === 'us_states'
+        ? adaptQuestionsToUsStates(deck.questions)
+        : deck.questions.map(q => ({ ...q }));
+    const updatedAt = new Date().toISOString();
+    setOtherActiveBankId(deck.id);
+    otherActiveBankIdRef.current = deck.id;
+    await saveWorkingDeckLocal({
+      theme: otherTheme,
+      questions: normalizedQuestions,
+      lessonGoal: deck.lessonGoal,
+      activeBankId: deck.id,
+      activeBankName: deck.name,
+      updatedAt,
+    });
+    if (isLoggedIn && driveConnected) {
+      void saveQuestionsCloud(otherTheme, normalizedQuestions, {
+        lessonGoal: deck.lessonGoal,
+        updatedAt,
+        activeBankId: deck.id,
+        activeBankName: deck.name,
+      });
+    }
+    const targetLabel = targetFormat === 'us_states' ? 'Invade the USA' : 'Super Quiz Adventure';
+    toast.success(`“${deck.name}” is set as active for ${targetLabel}`);
+  }, [otherTheme, isLoggedIn, driveConnected, saveQuestionsCloud]);
+
   const handleEditDeck = (deck: Deck) => {
-    handleLoadDeck(deck);
+    const fmt = getDeckFormat(deck);
+    const normalizedQuestions =
+      fmt === 'us_states'
+        ? adaptQuestionsToUsStates(deck.questions)
+        : deck.questions;
+    const editorBlocks: BlockState[] = normalizedQuestions.map((q, idx) => ({
+      id: idx + 1,
+      isOpened: false,
+      isIncorrectCleared: false,
+      question: {
+        ...q,
+        id: idx + 1,
+        blockNumber: idx + 1,
+        ...(fmt === 'us_states' && US_STATES[idx] ? { stateId: US_STATES[idx].id } : {}),
+      },
+    }));
+    const deckToEdit: Deck = { ...deck, format: fmt, questions: normalizedQuestions };
+    if (fmt === hostFormat) {
+      isDetachedEditorRef.current = false;
+      handleLoadDeck(deckToEdit);
+    } else {
+      isDetachedEditorRef.current = true;
+      setDetachedBlocks(editorBlocks);
+    }
     activeBlockIdRef.current = 1;
     setSelectedBlockId(1);
-    const firstQ = deck.questions[0] ? { ...deck.questions[0] } : makeBlankQuestion(0);
+    const firstQ = editorBlocks[0]?.question ? { ...editorBlocks[0].question } : makeBlankQuestion(0);
     setEditingQuestion(firstQ);
     editingQuestionRef.current = firstQ;
     isDirtyRef.current = false;
     setSaveStatus('saved');
-    latestBlocksRef.current = deck.questions.map((q, idx) => ({
-      id: idx + 1,
-      isOpened: false,
-      isIncorrectCleared: false,
-      question: { ...q, id: idx + 1, blockNumber: idx + 1 },
-    }));
+    latestBlocksRef.current = editorBlocks;
+    setStateSearch('');
+    setTypeFilter('all');
+    setBlockFilter('all');
     cloudWarnedRef.current = false;
     hasUnsavedEditorChangesRef.current = false;
     lastSavedEditVersionRef.current = 0;
     setEditorEditVersion(0);
-    setEditingDeck(deck);
-    editingDeckRef.current = deck;
+    setEditingDeck(deckToEdit);
+    editingDeckRef.current = deckToEdit;
     setDeckSaveState('saved');
     setView('editor');
   };
@@ -753,6 +926,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     const name = editingDeck?.name || currentActiveBankName || 'question_set';
     const payload = {
       name,
+      format: editorFormat,
       lessonGoal: editingDeck?.lessonGoal ?? lessonGoal ?? '',
       description: editingDeck?.description ?? '',
       exportedAt: new Date().toISOString(),
@@ -841,7 +1015,12 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     updateDraftQuestion(() => clearedQ);
     flushSave();
 
-    toast(`Block #${currentBlock.id} cleared`, {
+    const currentStateInfo = US_STATES[currentBlock.id - 1];
+    const clearedLabel = isStateMode && currentStateInfo
+      ? `${currentStateInfo.name} (${currentStateInfo.id})`
+      : `Block #${currentBlock.id}`;
+
+    toast(`${clearedLabel} cleared`, {
       description: 'Prompt and answers were emptied.',
       action: {
         label: 'Undo',
@@ -849,7 +1028,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
           sounds.playClick();
           updateDraftQuestion(() => prevQ);
           flushSave();
-          toast.success(`Block #${currentBlock.id} restored`);
+          toast.success(`${clearedLabel} restored`);
         },
       },
     });
@@ -862,22 +1041,32 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     undoHistoryRef.current = { blockId: currentBlock.id, question: prevQ };
 
     const defaultDeck =
-      theme === 'alien_invasion'
+      effectiveEditorTheme === 'alien_invasion'
         ? INVASION_DEFAULT_GAME_QUESTIONS
-        : theme === 'halloween'
+        : effectiveEditorTheme === 'halloween'
         ? HALLOWEEN_QUESTIONS
-        : theme === 'summer'
+        : effectiveEditorTheme === 'summer'
         ? SUMMER_QUESTIONS
-        : theme === 'classic'
+        : effectiveEditorTheme === 'classic'
         ? CLASSIC_QUESTIONS
         : DEFAULT_QUESTIONS;
     const defaultQ = defaultDeck[currentBlock.id - 1] || defaultDeck[0];
     if (!defaultQ) return;
 
-    updateDraftQuestion(() => ({ ...defaultQ, id: currentBlock.id, blockNumber: currentBlock.id }));
+    const currentStateInfo = US_STATES[currentBlock.id - 1];
+    updateDraftQuestion(() => ({
+      ...defaultQ,
+      id: currentBlock.id,
+      blockNumber: currentBlock.id,
+      ...(isStateMode && currentStateInfo ? { stateId: currentStateInfo.id } : {}),
+    }));
     flushSave();
 
-    toast.info(`Block #${currentBlock.id} reset to default`, {
+    const resetLabel = isStateMode && currentStateInfo
+      ? `${currentStateInfo.name} (${currentStateInfo.id})`
+      : `Block #${currentBlock.id}`;
+
+    toast.info(`${resetLabel} reset to default`, {
       action: {
         label: 'Undo',
         onClick: () => {
@@ -971,32 +1160,41 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   }, [currentBlock.id, editingQuestion]);
 
   const filledBlocksCount = useMemo(() => {
-    return blocks.filter(isBlockFilled).length;
-  }, [blocks, isBlockFilled]);
+    return activeBlocks.filter(isBlockFilled).length;
+  }, [activeBlocks, isBlockFilled]);
 
   // Shrinking only removes empty blocks from the end, so the deck can't go below the last written block
   const minSafeCount = useMemo(() => {
     let lastFilled = 0;
-    blocks.forEach((b, i) => {
+    activeBlocks.forEach((b, i) => {
       if (isBlockFilled(b)) lastFilled = i + 1;
     });
     return Math.max(10, lastFilled);
-  }, [blocks, isBlockFilled]);
+  }, [activeBlocks, isBlockFilled]);
 
   // Written blocks with no prompt (a fresh blank deck starts this way)
   const blankPromptBlockIds = useMemo(() => {
-    return blocks
+    return activeBlocks
       .filter(b => {
         const q = b.id === currentBlock.id ? editingQuestion : b.question;
         return q.type !== 'mystery_card' && !(q.title && q.title.trim());
       })
       .map(b => b.id);
-  }, [blocks, currentBlock.id, editingQuestion]);
+  }, [activeBlocks, currentBlock.id, editingQuestion]);
 
   const filteredBlocks = useMemo(() => {
-    let result = blocks;
-    if (blockFilter === 'filled') result = blocks.filter(isBlockFilled);
-    else if (blockFilter === 'empty') result = blocks.filter(b => !isBlockFilled(b));
+    let result = activeBlocks;
+    if (blockFilter === 'filled') result = activeBlocks.filter(isBlockFilled);
+    else if (blockFilter === 'empty') result = activeBlocks.filter(b => !isBlockFilled(b));
+
+    if (isStateMode && stateSearch.trim()) {
+      const term = stateSearch.trim().toLowerCase();
+      result = result.filter(b => {
+        const st = US_STATES[b.id - 1];
+        if (!st) return false;
+        return st.id.toLowerCase().includes(term) || st.name.toLowerCase().includes(term);
+      });
+    }
 
     if (typeFilter !== 'all') {
       result = result.filter(b => {
@@ -1022,7 +1220,11 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     }
 
     return result;
-  }, [blocks, blockFilter, isBlockFilled, typeFilter, sortByType, editingQuestion, currentBlock.id]);
+  }, [activeBlocks, blockFilter, isBlockFilled, isStateMode, stateSearch, typeFilter, sortByType, editingQuestion, currentBlock.id]);
+
+  const currentState = isStateMode ? US_STATES[currentBlock.id - 1] : undefined;
+  const prevState = isStateMode && selectedBlockId > 1 ? US_STATES[selectedBlockId - 2] : undefined;
+  const nextState = isStateMode && selectedBlockId < activeBlocks.length ? US_STATES[selectedBlockId] : undefined;
 
   const renderTypeSpecificFields = () => {
     if (editingQuestion.type === 'mystery_card') {
@@ -1407,15 +1609,27 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleClose}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm transition-colors cursor-pointer"
-              title="Save and play this deck"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Play</span>
-            </button>
+            {view === 'editor' && isDetachedEditor ? (
+              <button
+                type="button"
+                onClick={handleBackToDecks}
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm transition-colors cursor-pointer"
+                title="Save and return to My Decks"
+              >
+                <Check className="w-4 h-4" />
+                <span>Done</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleClose}
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm transition-colors cursor-pointer"
+                title="Save and play this deck"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Play</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1480,13 +1694,29 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
               <div className="w-full max-w-md bg-slate-900 border border-amber-400/50 rounded-2xl p-5 shadow-2xl space-y-3">
                 <h3 id="blank-prompts-title" className="text-lg text-amber-300 flex items-center gap-2">
                   <AlertTriangle className="w-5 h-5" />
-                  {blankPromptBlockIds.length} {blankPromptBlockIds.length === 1 ? 'question has' : 'questions have'} no prompt
+                  {isStateMode
+                    ? `${blankPromptBlockIds.length} ${blankPromptBlockIds.length === 1 ? 'state has' : 'states have'} no prompt`
+                    : `${blankPromptBlockIds.length} ${blankPromptBlockIds.length === 1 ? 'question has' : 'questions have'} no prompt`}
                 </h3>
                 <p className="text-sm text-slate-300">
-                  {blankPromptBlockIds.length === 1 ? 'Block' : 'Blocks'}{' '}
-                  {blankPromptBlockIds.slice(0, 12).join(', ')}
-                  {blankPromptBlockIds.length > 12 ? ` and ${blankPromptBlockIds.length - 12} more` : ''}{' '}
-                  {blankPromptBlockIds.length === 1 ? 'is' : 'are'} empty and will show as blank blocks in the game. Your work is saved either way.
+                  {isStateMode ? (
+                    <>
+                      {blankPromptBlockIds.length === 1 ? 'State ' : 'States '}
+                      {blankPromptBlockIds
+                        .slice(0, 12)
+                        .map(id => US_STATES[id - 1]?.id ?? `#${id}`)
+                        .join(', ')}
+                      {blankPromptBlockIds.length > 12 ? ` and ${blankPromptBlockIds.length - 12} more` : ''}{' '}
+                      {blankPromptBlockIds.length === 1 ? 'is' : 'are'} empty and will fall back to other questions during play. Your work is saved either way.
+                    </>
+                  ) : (
+                    <>
+                      {blankPromptBlockIds.length === 1 ? 'Block' : 'Blocks'}{' '}
+                      {blankPromptBlockIds.slice(0, 12).join(', ')}
+                      {blankPromptBlockIds.length > 12 ? ` and ${blankPromptBlockIds.length - 12} more` : ''}{' '}
+                      {blankPromptBlockIds.length === 1 ? 'is' : 'are'} empty and will show as blank blocks in the game. Your work is saved either way.
+                    </>
+                  )}
                 </p>
                 <div className="flex flex-wrap justify-end gap-2 pt-1">
                   <button
@@ -1498,7 +1728,9 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                     }}
                     className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-semibold cursor-pointer"
                   >
-                    Go to block {blankPromptBlockIds[0]}
+                    {isStateMode && US_STATES[blankPromptBlockIds[0] - 1]
+                      ? `Go to ${US_STATES[blankPromptBlockIds[0] - 1].name} (${US_STATES[blankPromptBlockIds[0] - 1].id})`
+                      : `Go to block ${blankPromptBlockIds[0]}`}
                   </button>
                   <button
                     type="button"
@@ -1522,6 +1754,11 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
           <MyDecksPanel
             activeBankId={currentActiveBankId}
             theme={theme}
+            hostFormat={hostFormat}
+            activeCategory={activeCategory}
+            onCategoryChange={setActiveCategory}
+            otherActiveBankId={otherActiveBankId}
+            onLoadOtherCategory={(d, fmt) => void handleLoadOtherCategory(d, fmt)}
             isLiveGame={isLiveGame}
             liveBoardQuestions={isLiveGame ? blocks.map(b => b.question) : undefined}
             isShuffleEnabled={isShuffleEnabled}
@@ -1539,12 +1776,39 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
               <div className="shrink-0 mb-2.5">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-indigo-300 uppercase tracking-wider">
-                    Blocks Navigator
+                    {isStateMode ? 'US States Navigator' : 'Blocks Navigator'}
                   </span>
                   <span className="text-[0.6875rem] text-emerald-300 font-semibold bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                    {filledBlocksCount} / {blocks.length} Filled
+                    {isStateMode
+                      ? `${filledBlocksCount} / 50 States`
+                      : `${filledBlocksCount} / ${activeBlocks.length} Filled`}
                   </span>
                 </div>
+
+                {/* State Search (US States mode only) */}
+                {isStateMode && (
+                  <div className="relative mb-2">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={stateSearch}
+                      onChange={e => setStateSearch(e.target.value)}
+                      placeholder="Search state (e.g. Texas, TX)…"
+                      aria-label="Search US states"
+                      className="w-full bg-black/40 border border-white/15 rounded-lg pl-8 pr-7 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-fuchsia-400/60"
+                    />
+                    {stateSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setStateSearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                        aria-label="Clear state search"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Question Type Color Legend */}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2 px-2 py-1.5 rounded-xl bg-black/40 border border-white/10 text-[0.625rem] text-slate-300">
@@ -1564,10 +1828,12 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                     <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_4px_rgba(251,191,36,0.8)]" />
                     <span>Unscramble</span>
                   </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-yellow-300 shadow-[0_0_4px_rgba(253,224,71,0.8)]" />
-                    <span>Mystery</span>
-                  </span>
+                  {!isStateMode && (
+                    <span className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-yellow-300 shadow-[0_0_4px_rgba(253,224,71,0.8)]" />
+                      <span>Mystery</span>
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-1 text-[0.6875rem] mb-1.5 flex-wrap">
@@ -1584,7 +1850,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                           : 'bg-slate-800/80 text-slate-400 border-white/10 hover:text-white'
                       }`}
                     >
-                      All ({blocks.length})
+                      All ({activeBlocks.length})
                     </button>
                     <button
                       type="button"
@@ -1609,7 +1875,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                           : 'bg-slate-800/80 text-slate-400 border-white/10 hover:text-white'
                       }`}
                     >
-                      Empty ({blocks.length - filledBlocksCount})
+                      Empty ({activeBlocks.length - filledBlocksCount})
                     </button>
                   </div>
 
@@ -1622,16 +1888,26 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                         ? 'bg-amber-500 text-slate-950 border-amber-300 font-black'
                         : 'bg-slate-800 text-slate-300 border-white/10 hover:text-white'
                     }`}
-                    title={sortByType ? 'Viewing grouped by question type' : 'Viewing in numerical board order (1..N)'}
+                    title={
+                      sortByType
+                        ? 'Viewing grouped by question type'
+                        : isStateMode
+                        ? 'Viewing alphabetically by state code (AK–WY)'
+                        : 'Viewing in numerical board order (1..N)'
+                    }
                   >
                     <ArrowDownUp className="w-3 h-3" />
-                    <span>{sortByType ? 'Grouped' : 'Board Order'}</span>
+                    <span>{sortByType ? 'Grouped' : isStateMode ? 'A–Z States' : 'Board Order'}</span>
                   </button>
                 </div>
 
                 {/* Sub-Filter by Question Type */}
                 <div className="flex items-center gap-1 text-[0.625rem] overflow-x-auto pb-0.5 scrollbar-none">
-                  {(['all', 'open_trivia', 'multiple_choice', 'true_false', 'unscramble', 'mystery_card'] as const).map(t => (
+                  {(
+                    isStateMode
+                      ? (['all', 'open_trivia', 'multiple_choice', 'true_false', 'unscramble'] as const)
+                      : (['all', 'open_trivia', 'multiple_choice', 'true_false', 'unscramble', 'mystery_card'] as const)
+                  ).map(t => (
                     <button
                       key={t}
                       type="button"
@@ -1655,7 +1931,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
 
               {/* Blocks Grid with Drag & Drop */}
               <div className="flex-1 min-h-0 overflow-y-auto p-1.5">
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1.5">
+                <div className={`grid gap-1.5 ${isStateMode ? 'grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(4rem,1fr))]'}`}>
                   {filteredBlocks.map((b) => {
                     const isCurrent = selectedBlockId === b.id;
                     const q = isCurrent ? editingQuestion : b.question;
@@ -1665,6 +1941,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                     const hasImage = Boolean(q.imageUrl || q.image);
                     const isBeingDragged = draggedBlockId === b.id;
                     const isDragOver = dragOverBlockId === b.id && draggedBlockId !== b.id;
+                    const tileState = isStateMode ? US_STATES[b.id - 1] : undefined;
 
                     // Question type color dot
                     const typeDotColor =
@@ -1707,15 +1984,21 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                           const sourceId = parseInt(sourceIdStr, 10);
                           setDraggedBlockId(null);
                           if (!isNaN(sourceId) && sourceId !== b.id) {
-                            const fromIdx = blocks.findIndex(item => item.id === sourceId);
-                            const toIdx = blocks.findIndex(item => item.id === b.id);
+                            const fromIdx = activeBlocks.findIndex(item => item.id === sourceId);
+                            const toIdx = activeBlocks.findIndex(item => item.id === b.id);
                             if (fromIdx !== -1 && toIdx !== -1) {
-                              handleReorder(fromIdx, toIdx);
+                              if (isStateMode) {
+                                handleSwapStates(fromIdx, toIdx);
+                              } else {
+                                handleReorder(fromIdx, toIdx);
+                              }
                             }
                           }
                         }}
                         onClick={() => handleSelectBlock(b.id)}
-                        className={`aspect-square p-2 rounded-xl text-lg border transition-all cursor-grab active:cursor-grabbing relative flex flex-col items-center justify-center ${
+                        className={`aspect-square p-1.5 rounded-xl border transition-all cursor-grab active:cursor-grabbing relative flex flex-col items-center justify-center ${
+                          isStateMode ? 'text-base' : 'text-lg'
+                        } ${
                           isBeingDragged
                             ? 'opacity-40 scale-95 border-dashed border-yellow-400'
                             : isDragOver
@@ -1728,9 +2011,26 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                             ? 'bg-slate-800/90 text-slate-100 border-white/20 hover:bg-slate-700'
                             : 'bg-slate-900/60 text-slate-400 border-white/10 hover:bg-slate-800/60'
                         } ${hasEmptyPromptWarning && !isCurrent ? 'ring-1 ring-rose-500/60' : ''}`}
-                        title={`Block #${b.id}: ${q.type.replace('_', ' ')} (Drag to reorder)`}
+                        title={
+                          tileState
+                            ? `${tileState.name} (${tileState.id}): ${q.type.replace('_', ' ')} (Drag onto another state to swap)`
+                            : `Block #${b.id}: ${q.type.replace('_', ' ')} (Drag to reorder)`
+                        }
                       >
-                        {b.id}
+                        {tileState ? (
+                          <>
+                            <span className="font-bold leading-none">{tileState.id}</span>
+                            <span
+                              className={`text-[0.5625rem] leading-tight mt-0.5 max-w-full truncate px-0.5 ${
+                                isCurrent ? 'text-slate-900/80 font-semibold' : 'text-slate-400'
+                              }`}
+                            >
+                              {tileState.name}
+                            </span>
+                          </>
+                        ) : (
+                          b.id
+                        )}
 
                         {/* Color-coded dot indicator for question type */}
                         {!isCurrent && (
@@ -1764,96 +2064,105 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
 
               {/* Navigator Bottom Bar: Block Ordering, Total Questions Stepper & Shuffled/Sequential Toggle */}
               <div className="shrink-0 mt-2.5 pt-2.5 border-t border-white/10 space-y-2">
-                <div className="flex items-center justify-between gap-2 bg-slate-900/90 p-2 rounded-xl border border-white/10">
-                  <span className="text-[0.6875rem] font-bold text-indigo-200 shrink-0">
-                    Block #{selectedBlockId}:
-                  </span>
-                  <div className="flex items-center gap-1 flex-wrap justify-end">
-                    <button
-                      type="button"
-                      disabled={selectedBlockId <= 1}
-                      onClick={() => handleShiftBlock('left')}
-                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 border border-white/15 text-[0.625rem] font-bold transition-colors cursor-pointer flex items-center gap-1"
-                      aria-label="Move block earlier"
-                      title="Move this question earlier (swap with previous block)"
-                    >
-                      <span>◀</span>
-                      <span>Shift</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={selectedBlockId >= blocks.length}
-                      onClick={() => handleShiftBlock('right')}
-                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 border border-white/15 text-[0.625rem] font-bold transition-colors cursor-pointer flex items-center gap-1"
-                      aria-label="Move block later"
-                      title="Move this question later (swap with next block)"
-                    >
-                      <span>Shift</span>
-                      <span>▶</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={blocks.length >= 60}
-                      onClick={() => handleInsertQuestionAfter(selectedBlockId)}
-                      className="px-2 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 disabled:opacity-30 text-white border border-indigo-300/40 text-[0.625rem] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
-                      title="Insert a blank question block immediately after this one"
-                    >
-                      <Plus className="w-3 h-3 text-yellow-300" />
-                      <span>Insert After</span>
-                    </button>
+                {isStateMode ? (
+                  <div className="flex items-center justify-between gap-2 bg-slate-900/90 px-2.5 py-2 rounded-xl border border-fuchsia-400/20 text-[0.6875rem] text-fuchsia-200/90">
+                    <span className="font-semibold">Map: 50 US States (AK–WY)</span>
+                    <span className="text-slate-400">Drag any state to swap</span>
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2 bg-slate-900/90 p-2 rounded-xl border border-white/10">
+                      <span className="text-[0.6875rem] font-bold text-indigo-200 shrink-0">
+                        Block #{selectedBlockId}:
+                      </span>
+                      <div className="flex items-center gap-1 flex-wrap justify-end">
+                        <button
+                          type="button"
+                          disabled={selectedBlockId <= 1}
+                          onClick={() => handleShiftBlock('left')}
+                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 border border-white/15 text-[0.625rem] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                          aria-label="Move block earlier"
+                          title="Move this question earlier (swap with previous block)"
+                        >
+                          <span>◀</span>
+                          <span>Shift</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={selectedBlockId >= activeBlocks.length}
+                          onClick={() => handleShiftBlock('right')}
+                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 border border-white/15 text-[0.625rem] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                          aria-label="Move block later"
+                          title="Move this question later (swap with next block)"
+                        >
+                          <span>Shift</span>
+                          <span>▶</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={activeBlocks.length >= 60}
+                          onClick={() => handleInsertQuestionAfter(selectedBlockId)}
+                          className="px-2 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 disabled:opacity-30 text-white border border-indigo-300/40 text-[0.625rem] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
+                          title="Insert a blank question block immediately after this one"
+                        >
+                          <Plus className="w-3 h-3 text-yellow-300" />
+                          <span>Insert After</span>
+                        </button>
+                      </div>
+                    </div>
 
-                <div className="flex items-center justify-between gap-2 bg-slate-900/90 p-2 rounded-xl border border-white/10">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-[0.6875rem] font-bold text-indigo-200">Deck Size:</span>
-                    <span className="text-xs text-amber-300">
-                      {totalCount} blocks
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={totalCount <= minSafeCount}
-                      onClick={() => handleTotalCountChange(totalCount - 1)}
-                      className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-white font-bold text-xs flex items-center justify-center border border-white/15 cursor-pointer active:scale-95"
-                      title={totalCount <= minSafeCount && minSafeCount > 10
-                        ? `Block ${minSafeCount} has a question. Delete blocks individually to go smaller.`
-                        : 'Remove an empty block from the end'}
-                    >
-                      -
-                    </button>
-                    <input
-                      type="number"
-                      min={10}
-                      max={60}
-                      value={deckSizeInput}
-                      onChange={(e) => setDeckSizeInput(e.target.value)}
-                      onBlur={commitDeckSizeInput}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          commitDeckSizeInput();
-                          (e.currentTarget as HTMLInputElement).blur();
-                        }
-                      }}
-                      className="w-11 h-6 bg-black/60 border border-white/20 rounded-lg text-center text-xs text-yellow-300 focus:outline-none focus:ring-1 focus:ring-amber-400"
-                    />
-                    <button
-                      type="button"
-                      disabled={totalCount >= 60}
-                      onClick={() => handleTotalCountChange(totalCount + 1)}
-                      className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-white font-bold text-xs flex items-center justify-center border border-white/15 cursor-pointer active:scale-95"
-                      title="Increase total questions"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-                {totalCount <= minSafeCount && minSafeCount > 10 && (
-                  <p className="text-[0.6875rem] text-slate-400 px-1 -mt-1">
-                    Smallest size that keeps your questions is {minSafeCount}. To go smaller, delete blocks one at a time.
-                  </p>
+                    <div className="flex items-center justify-between gap-2 bg-slate-900/90 p-2 rounded-xl border border-white/10">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[0.6875rem] font-bold text-indigo-200">Deck Size:</span>
+                        <span className="text-xs text-amber-300">
+                          {totalCount} blocks
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={totalCount <= minSafeCount}
+                          onClick={() => handleTotalCountChange(totalCount - 1)}
+                          className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-white font-bold text-xs flex items-center justify-center border border-white/15 cursor-pointer active:scale-95"
+                          title={totalCount <= minSafeCount && minSafeCount > 10
+                            ? `Block ${minSafeCount} has a question. Delete blocks individually to go smaller.`
+                            : 'Remove an empty block from the end'}
+                        >
+                          -
+                        </button>
+                        <input
+                          type="number"
+                          min={10}
+                          max={60}
+                          value={deckSizeInput}
+                          onChange={(e) => setDeckSizeInput(e.target.value)}
+                          onBlur={commitDeckSizeInput}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              commitDeckSizeInput();
+                              (e.currentTarget as HTMLInputElement).blur();
+                            }
+                          }}
+                          className="w-11 h-6 bg-black/60 border border-white/20 rounded-lg text-center text-xs text-yellow-300 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                        />
+                        <button
+                          type="button"
+                          disabled={totalCount >= 60}
+                          onClick={() => handleTotalCountChange(totalCount + 1)}
+                          className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-white font-bold text-xs flex items-center justify-center border border-white/15 cursor-pointer active:scale-95"
+                          title="Increase total questions"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    {totalCount <= minSafeCount && minSafeCount > 10 && (
+                      <p className="text-[0.6875rem] text-slate-400 px-1 -mt-1">
+                        Smallest size that keeps your questions is {minSafeCount}. To go smaller, delete blocks one at a time.
+                      </p>
+                    )}
+                  </>
                 )}
 
                 <div className="flex items-center justify-between gap-2">
@@ -1868,13 +2177,27 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                     aria-label="Question order"
                     className="flex-1"
                   >
-                    <ToggleGroupItem value="sequential" title="Questions appear in order 1, 2, 3…">
+                    <ToggleGroupItem
+                      value="sequential"
+                      title={
+                        isStateMode
+                          ? 'Each question stays on its assigned US state'
+                          : 'Questions appear in order 1, 2, 3…'
+                      }
+                    >
                       <ArrowDownUp />
-                      Sequential
+                      {isStateMode ? 'Pinned to States' : 'Sequential'}
                     </ToggleGroupItem>
-                    <ToggleGroupItem value="shuffle" title="Questions are shuffled when the game starts">
+                    <ToggleGroupItem
+                      value="shuffle"
+                      title={
+                        isStateMode
+                          ? 'Questions are shuffled across the 50 states when the activity starts'
+                          : 'Questions are shuffled when the game starts'
+                      }
+                    >
                       <Shuffle />
-                      Auto-Shuffle
+                      {isStateMode ? 'Shuffle States' : 'Auto-Shuffle'}
                     </ToggleGroupItem>
                   </ToggleGroup>
                 </div>
@@ -1889,10 +2212,15 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                   <div className="flex items-center gap-2.5">
                     <div className="leading-tight">
                       <span className="block text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
-                        Question Editor
+                        {isStateMode ? 'US State Question' : 'Question Editor'}
                       </span>
-                      <h3 className="text-xl text-yellow-300">
-                        Block #{currentBlock.id}
+                      <h3 className="text-xl text-yellow-300 flex items-center gap-2">
+                        <span>{isStateMode && currentState ? currentState.name : `Block #${currentBlock.id}`}</span>
+                        {isStateMode && currentState && (
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-fuchsia-500/25 text-fuchsia-200 border border-fuchsia-400/40">
+                            {currentState.id}
+                          </span>
+                        )}
                       </h3>
                     </div>
                     <span className="text-[0.625rem] bg-indigo-500/20 text-indigo-300 px-2.5 py-0.5 rounded-full border border-indigo-400/30 font-bold uppercase tracking-wider">
@@ -1900,22 +2228,28 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                     </span>
                   </div>
 
-                  {/* Delete Block Button */}
-                  <button
-                    type="button"
-                    disabled={blocks.length <= 1}
-                    onClick={handleDeleteCurrentBlock}
-                    className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 disabled:opacity-30 text-rose-300 border border-rose-400/40 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95"
-                    title="Delete this question block (shifts following questions earlier)"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                    <span>Delete</span>
-                  </button>
+                  {/* Delete Block Button (hidden for fixed 50-state decks) */}
+                  {!isStateMode && (
+                    <button
+                      type="button"
+                      disabled={activeBlocks.length <= 1}
+                      onClick={handleDeleteCurrentBlock}
+                      className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 disabled:opacity-30 text-rose-300 border border-rose-400/40 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95"
+                      title="Delete this question block (shifts following questions earlier)"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                      <span>Delete</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Segmented Type Switcher */}
                 <div className="flex flex-wrap gap-2">
-                  {(['multiple_choice', 'true_false', 'unscramble', 'open_trivia', 'mystery_card'] as QuestionType[]).map((t) => (
+                  {(
+                    isStateMode
+                      ? (['multiple_choice', 'true_false', 'unscramble', 'open_trivia'] as QuestionType[])
+                      : (['multiple_choice', 'true_false', 'unscramble', 'open_trivia', 'mystery_card'] as QuestionType[])
+                  ).map((t) => (
                     <button
                       key={t}
                       type="button"
@@ -1947,7 +2281,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                 )}
 
                 {/* Prompt Field */}
-                {theme === 'classic' ? (
+                {effectiveEditorTheme === 'classic' || isStateMode ? (
                   <PromptMarkField
                     value={editingQuestion.title}
                     onChange={(title) => updateDraftQuestion(prev => ({ ...prev, title }))}
@@ -1978,7 +2312,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                 )}
 
                 {/* Description / Clue (Optional for other themes) */}
-                {editingQuestion.type !== 'mystery_card' && theme !== 'classic' && (
+                {editingQuestion.type !== 'mystery_card' && effectiveEditorTheme !== 'classic' && !isStateMode && (
                   <div>
                     <label className="text-xs font-bold text-indigo-200 block mb-1">
                       Description / Clue (Optional):
@@ -2014,7 +2348,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                       isLoggedIn={isLoggedIn}
                       userEmail={user?.displayName || user?.email}
                       onPromptLogin={loginWithGoogle}
-                      titlePrompt={`Block #${currentBlock.id}`}
+                      titlePrompt={isStateMode && currentState ? `${currentState.name} (${currentState.id})` : `Block #${currentBlock.id}`}
                       questionType={editingQuestion.type}
                     />
                   </div>
@@ -2040,14 +2374,14 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                     type="button"
                     onClick={handleResetCurrentToDefault}
                     className="px-3 py-1.5 bg-slate-800/80 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold border border-white/15 flex items-center gap-1.5 transition-colors cursor-pointer"
-                    title="Restore standard curriculum question for this block"
+                    title={isStateMode ? 'Restore standard question for this state' : 'Restore standard curriculum question for this block'}
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
-                    <span>Reset Block</span>
+                    <span>{isStateMode ? 'Reset State' : 'Reset Block'}</span>
                   </button>
                 </div>
 
-                {/* Right: Quick Block Navigation */}
+                {/* Right: Quick Block / State Navigation */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -2056,15 +2390,15 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                     className="px-3.5 py-1.5 bg-slate-800/80 hover:bg-slate-700 disabled:opacity-40 text-slate-200 rounded-xl text-xs font-bold border border-white/15 flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
-                    <span>Prev Block</span>
+                    <span>{isStateMode && prevState ? `Prev (${prevState.id})` : 'Prev Block'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleNextBlock}
-                    disabled={selectedBlockId >= blocks.length}
+                    disabled={selectedBlockId >= activeBlocks.length}
                     className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-xl text-xs font-bold border border-indigo-400/50 flex items-center gap-1 transition-colors cursor-pointer shadow"
                   >
-                    <span>Next Block</span>
+                    <span>{isStateMode && nextState ? `Next (${nextState.id})` : 'Next Block'}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -2081,16 +2415,17 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
             questions={
               view === 'decks'
                 ? blocks.map(b => b.question)
-                : blocks.map(b =>
+                : activeBlocks.map(b =>
                     b.id === currentBlock.id
                       ? { ...editingQuestion, title: legacySlashesToMarks(editingQuestion.title) }
                       : b.question
                   )
             }
-            deckName={editingDeck?.name || currentActiveBankName || (THEME_UI[theme]?.gameTitle ?? 'ESL Quiz Deck')}
+            deckName={editingDeck?.name || currentActiveBankName || (THEME_UI[effectiveEditorTheme]?.gameTitle ?? 'ESL Quiz Deck')}
             lessonGoal={editingDeck?.lessonGoal ?? lessonGoal}
-            theme={theme}
-            isBoardOrder={isLiveGame}
+            theme={view === 'decks' ? theme : effectiveEditorTheme}
+            deckFormat={view === 'decks' ? hostFormat : editorFormat}
+            isBoardOrder={isLiveGame && (view === 'decks' || !isDetachedEditor)}
             autoShuffleEnabled={view === 'editor' ? isShuffleEnabled : false}
             onPreparedShuffleChange={onPreparedShuffleChange}
             onClose={() => setIsExportPdfOpen(false)}

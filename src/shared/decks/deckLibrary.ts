@@ -1,4 +1,4 @@
-import type { GameTheme, Question } from '@/shared/types';
+import type { DeckFormat, GameTheme, Question } from '@/shared/types';
 import type { CloudQuestionBank } from '@/shared/utils/firebase';
 import { legacySlashesToMarks } from '@/shared/markedPrompt';
 import { optimizeDataUrl } from '@/shared/utils/imageUtils';
@@ -41,6 +41,7 @@ type CloudSave = (bank: {
   questions: Question[];
   folder?: string;
   description?: string;
+  format?: DeckFormat;
   updatedAt?: string;
 }) => Promise<{ success: boolean; bank?: CloudQuestionBank; error?: string }>;
 
@@ -334,6 +335,7 @@ export async function persistDeck(deck: Deck, cloudSave?: CloudSave): Promise<Pe
             questions: saved.questions,
             folder: saved.folder ?? '',
             description: saved.description ?? '',
+            ...(saved.format ? { format: saved.format } : {}),
             updatedAt: saved.updatedAt,
           });
           savedToCloud = result.success;

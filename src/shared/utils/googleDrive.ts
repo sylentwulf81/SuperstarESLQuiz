@@ -1,5 +1,5 @@
 import firebaseConfig from '../../../firebase-applet-config.json';
-import type { Question } from '@/shared/types';
+import type { DeckFormat, Question } from '@/shared/types';
 
 export interface SavedQuestionSet {
   questions: Question[];
@@ -19,6 +19,8 @@ export interface CloudQuestionBank {
   folder?: string;
   /** Optional short note shown on the deck card. */
   description?: string;
+  /** Deck structure category: numbered blocks (Super Quiz Adventure) or 50 US states (Invade the USA). */
+  format?: DeckFormat;
 }
 
 export interface SaveBankResult {
@@ -743,6 +745,7 @@ export async function saveQuestionBankToDrive(
     questions: Question[];
     folder?: string;
     description?: string;
+    format?: DeckFormat;
     updatedAt?: string;
   },
   userEmail?: string | null
@@ -772,6 +775,7 @@ export async function saveQuestionBankToDrive(
     updatedAt: bank.updatedAt || new Date().toISOString(),
     ...(bank.folder !== undefined ? { folder: bank.folder } : {}),
     ...(bank.description !== undefined ? { description: bank.description } : {}),
+    ...(bank.format ? { format: bank.format } : {}),
   };
 
   const filePayload = JSON.stringify({
@@ -781,6 +785,7 @@ export async function saveQuestionBankToDrive(
     lessonGoal: saved.lessonGoal,
     description: saved.description ?? '',
     folder: saved.folder ?? '',
+    format: saved.format ?? 'blocks',
     updatedAt: saved.updatedAt,
     questions: saved.questions,
   });
@@ -916,6 +921,11 @@ export async function listQuestionBanksFromDrive(
               folder: typeof data.folder === 'string' && data.folder.trim() ? data.folder : undefined,
               description:
                 typeof data.description === 'string' && data.description.trim() ? data.description : undefined,
+              ...(data.format === 'us_states'
+                ? { format: 'us_states' as const }
+                : data.format === 'blocks'
+                ? { format: 'blocks' as const }
+                : {}),
             };
           } catch {
             return null;

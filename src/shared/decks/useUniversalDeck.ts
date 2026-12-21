@@ -28,6 +28,7 @@ import {
   waitForPendingSaves,
   WorkingDeckRecord,
 } from './deckLibrary';
+import { adaptQuestionsToUsStates } from './deckFormat';
 
 export interface UseUniversalDeckOptions {
   theme: GameTheme;
@@ -256,6 +257,7 @@ export function useUniversalDeck({
             questions: deck.questions,
             folder: deck.folder ?? '',
             description: deck.description ?? '',
+            ...(deck.format ? { format: deck.format } : {}),
             updatedAt: deck.updatedAt,
           }).catch(() => ({ success: false }));
           if (!res.success) break;
@@ -312,9 +314,13 @@ export function useUniversalDeck({
           linkedDeck.questions.length > 0 &&
           parseUpdatedAt(linkedDeck.updatedAt) > parseUpdatedAt(resolved?.updatedAt)
         ) {
+          const adapted =
+            theme === 'alien_invasion'
+              ? adaptQuestionsToUsStates(linkedDeck.questions)
+              : linkedDeck.questions;
           resolved = {
             theme,
-            questions: linkedDeck.questions.map(q => sanitizeForTheme(theme, q)),
+            questions: adapted.map(q => sanitizeForTheme(theme, q)),
             lessonGoal: linkedDeck.lessonGoal,
             activeBankId: linkedDeck.id,
             activeBankName: linkedDeck.name,
@@ -475,7 +481,9 @@ export function useUniversalDeck({
     (questions: GameQuestion[], goal: string, name: string, bankId?: string) => {
       handleActiveBankChange(bankId, name);
       const nextGoal = goal.trim();
-      const normalized = questions.map(q => sanitizeForTheme(theme, q));
+      const sourceQuestions =
+        theme === 'alien_invasion' ? adaptQuestionsToUsStates(questions) : questions;
+      const normalized = sourceQuestions.map(q => sanitizeForTheme(theme, q));
       const next = createGameBlocks(theme, normalized);
       blocksRef.current = next;
       setLessonGoal(nextGoal);

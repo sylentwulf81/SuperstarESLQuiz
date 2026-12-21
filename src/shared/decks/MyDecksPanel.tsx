@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   ChevronDown,
   ChevronRight,
   Copy,
   FileDown,
   Folder,
   FolderPlus,
+  Map as MapIcon,
+  Layers,
   Pencil,
   Play,
   Plus,
@@ -16,13 +19,20 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { GameTheme, Question, QuestionType } from '@/shared/types';
+import { DeckFormat, GameTheme, Question, QuestionType, UNIFIED_MARIO_DECK_THEME } from '@/shared/types';
 import { useAuth } from '@/shared/context/AuthContext';
 import { STARTER_QUESTION_BANKS, QuestionBank } from '@/games/mario-blast-classic/data/questionBanks';
-import { countTrailingDefaultFiller, makeBlankQuestion } from '@/games/mario-party-quiz/createBlocks';
+import { countTrailingDefaultFiller, isAutoShuffleEnabled, makeBlankQuestion } from '@/games/mario-party-quiz/createBlocks';
 import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
 import { MarkedPrompt } from '@/shared/components/MarkedPrompt';
 import { sounds } from '@/shared/utils/sound';
+import {
+  adaptQuestionsToBlocks,
+  adaptQuestionsToUsStates,
+  getDeckFormat,
+  getFormatForTheme,
+  makeBlankStateQuestions,
+} from './deckFormat';
 import {
   Deck,
   deleteLocalDeck,
@@ -42,6 +52,16 @@ interface MyDecksPanelProps {
   activeBankId?: string;
   /** Theme for persisting pre-game prepared shuffles. */
   theme?: GameTheme;
+  /** Host activity deck format (defaults to theme's format). */
+  hostFormat?: DeckFormat;
+  /** Currently selected category tab. */
+  activeCategory: DeckFormat;
+  /** Called when the user switches category tabs. */
+  onCategoryChange: (category: DeckFormat) => void;
+  /** Active deck ID for the other category (non-host). */
+  otherActiveBankId?: string;
+  /** Set a deck as active for the other category without touching the host board. */
+  onLoadOtherCategory?: (deck: QuestionBank, targetFormat: DeckFormat) => void;
   /** Optional built-in deck for the current theme so users can copy or reload it. */
   builtInDeck?: QuestionBank;
   /** Whether a game board is currently active (not on Setup screen). */
@@ -65,7 +85,7 @@ interface MyDecksPanelProps {
 type Armed = { id: string; mode: 'load' | 'edit' | 'delete' | 'trim' } | null;
 
 const DECK_DRAG_TYPE = 'application/x-superstar-deck';
-const DECK_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(15rem,16rem))] gap-3';
+const DECK_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(16.5rem,18.5rem))] gap-3';
 const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
   { value: 'open_trivia', label: 'Open answer' },
   { value: 'multiple_choice', label: 'Multiple choice' },
@@ -76,6 +96,11 @@ const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
 export const MyDecksPanel = React.memo(function MyDecksPanel({
   activeBankId,
   theme,
+  hostFormat,
+  activeCategory,
+  onCategoryChange,
+  otherActiveBankId,
+  onLoadOtherCategory,
   builtInDeck,
   isLiveGame = false,
   liveBoardQuestions,
@@ -86,6 +111,9 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   onEdit,
   onActiveDeckRemoved,
 }: MyDecksPanelProps) {
+  const effectiveHostFormat: DeckFormat = hostFormat ?? (theme ? getFormatForTheme(theme) : 'blocks');
+  const isHostCategory = activeCategory === effectiveHostFormat;
+  const effectiveActiveBankId = isHostCategory ? activeBankId : otherActiveBankId;
   const { isLoggedIn, driveConnected, loginWithGoogle, reconnectDrive, listQuestionBanks, saveQuestionBank, deleteQuestionBank } = useAuth();
   const [mine, setMine] = useState<Deck[]>(loadLocalDecks);
   const [loadingMine, setLoadingMine] = useState(false);
@@ -95,7 +123,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'deck' | 'folder' | null>(null);
-  const [exportPdfDeck, setExportPdfDeck] = useState<{ questions: Question[]; name: string; goal: string; isBoardOrder: boolean } | null>(null);
+  const [exportPdfDeck, setExportPdfDeck] = useState<{ questions: Question[]; name: string; goal: string; isBoardOrder: boolean; format: DeckFormat } | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
 
   const cloudSave = isLoggedIn && driveConnected ? saveQuestionBank : undefined;
@@ -131,6 +159,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
             questions: deck.questions,
             folder: deck.folder ?? '',
             description: deck.description ?? '',
+            ...(deck.format ? { format: deck.format } : {}),
             updatedAt: deck.updatedAt,
           }).catch(() => ({ success: false }));
           if (!res.success) break;
@@ -149,22 +178,41 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn, driveConnected]);
 
-  const activeIsMine = Boolean(activeBankId && mine.some(d => d.id === activeBankId));
+  const blocksCount = useMemo(
+    () => mine.filter(d => getDeckFormat(d) === 'blocks').length,
+    [mine]
+  );
+  const statesCount = useMemo(
+    () => mine.filter(d => getDeckFormat(d) === 'us_states').length,
+    [mine]
+  );
+
+  const visibleMine = useMemo(
+    () => mine.filter(d => getDeckFormat(d) === activeCategory),
+    [mine, activeCategory]
+  );
+
+  const visibleStarters = useMemo(
+    () => STARTER_QUESTION_BANKS.filter(d => getDeckFormat(d) === activeCategory),
+    [activeCategory]
+  );
+
+  const activeIsMine = Boolean(effectiveActiveBankId && visibleMine.some(d => d.id === effectiveActiveBankId));
 
   const folders = useMemo(() => {
     const names = new Set<string>(storedFolders);
-    for (const deck of mine) if (deck.folder?.trim()) names.add(deck.folder.trim());
+    for (const deck of visibleMine) if (deck.folder?.trim()) names.add(deck.folder.trim());
     return [...names].sort((a, b) => a.localeCompare(b));
-  }, [storedFolders, mine]);
+  }, [storedFolders, visibleMine]);
 
   const decksByFolder = useMemo(() => {
     const map = new Map<string, Deck[]>();
-    for (const deck of mine) {
+    for (const deck of visibleMine) {
       const key = deck.folder?.trim() || '';
       map.set(key, [...(map.get(key) || []), deck]);
     }
     return map;
-  }, [mine]);
+  }, [visibleMine]);
 
   // Save a deck and report the outcome; returns the saved deck or null
   const saveDeck = async (deck: Deck, successMessage?: string): Promise<Deck | null> => {
@@ -200,7 +248,11 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
       lessonGoal: values.lessonGoal,
       description: values.description,
       folder: values.folder,
-      questions: Array.from({ length: values.count }, (_, i) => makeBlankQuestion(i, values.type)),
+      format: activeCategory,
+      questions:
+        activeCategory === 'us_states'
+          ? makeBlankStateQuestions(values.type as Exclude<QuestionType, 'mystery_card'>)
+          : Array.from({ length: values.count }, (_, i) => makeBlankQuestion(i, values.type)),
       updatedAt: new Date().toISOString(),
     };
     const saved = await saveDeck(deck);
@@ -275,16 +327,45 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
 
   const handleDuplicate = async (deck: QuestionBank) => {
     sounds.playClick();
+    const deckFormat = getDeckFormat(deck);
     await saveDeck(
       {
         id: newDeckId(),
         name: `${deck.name} (copy)`.slice(0, 40),
         lessonGoal: deck.lessonGoal,
+        format: deckFormat,
         questions: deck.questions.map(q => ({ ...q })),
         updatedAt: new Date().toISOString(),
       },
       `Copied “${deck.name}” to your decks`
     );
+  };
+
+  const handleCopyToOtherCategory = async (deck: QuestionBank) => {
+    sounds.playClick();
+    const sourceFormat = getDeckFormat(deck);
+    const targetFormat: DeckFormat = sourceFormat === 'us_states' ? 'blocks' : 'us_states';
+    const adaptedQuestions =
+      targetFormat === 'us_states'
+        ? adaptQuestionsToUsStates(deck.questions)
+        : adaptQuestionsToBlocks(deck.questions);
+    const suffix = targetFormat === 'us_states' ? ' (USA)' : ' (Blocks)';
+    const targetLabel = targetFormat === 'us_states' ? 'Invade the USA' : 'Super Quiz Adventure';
+    const baseName = deck.name.slice(0, 40 - suffix.length);
+    const saved = await saveDeck(
+      {
+        id: newDeckId(),
+        name: `${baseName}${suffix}`,
+        lessonGoal: deck.lessonGoal,
+        format: targetFormat,
+        questions: adaptedQuestions,
+        updatedAt: new Date().toISOString(),
+      },
+      `Copied “${deck.name}” to ${targetLabel}`
+    );
+    if (saved) {
+      onCategoryChange(targetFormat);
+    }
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -299,18 +380,34 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
           toast.error('That file is not a question set');
           return;
         }
+        const importedFormat: DeckFormat =
+          parsed.format === 'us_states'
+            ? 'us_states'
+            : parsed.format === 'blocks'
+            ? 'blocks'
+            : activeCategory;
+        const importedQuestions =
+          importedFormat === 'us_states'
+            ? adaptQuestionsToUsStates(parsed.questions)
+            : parsed.questions;
         const name = (typeof parsed.name === 'string' && parsed.name.trim()) || file.name.replace(/\.json$/i, '');
-        await saveDeck(
+        const saved = await saveDeck(
           {
             id: newDeckId(),
             name,
             lessonGoal: typeof parsed.lessonGoal === 'string' ? parsed.lessonGoal : '',
             description: typeof parsed.description === 'string' ? parsed.description : undefined,
-            questions: parsed.questions,
+            format: importedFormat,
+            questions: importedQuestions,
             updatedAt: new Date().toISOString(),
           },
-          `Imported “${name}” (${parsed.questions.length} questions)`
+          importedFormat === 'us_states'
+            ? `Imported “${name}” (50 US states)`
+            : `Imported “${name}” (${importedQuestions.length} questions)`
         );
+        if (saved && importedFormat !== activeCategory) {
+          onCategoryChange(importedFormat);
+        }
       } catch {
         toast.error('Could not read that file');
       }
@@ -329,47 +426,78 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     setArmed({ id: deck.id, mode });
   };
 
-  const renderCard = (deck: QuestionBank, isMine: boolean) => (
-    <DeckCard
-      key={deck.id}
-      deck={deck}
-      armed={armed}
-      busy={busy}
-      isMine={isMine}
-      isActive={deck.id === activeBankId}
-      onLoad={() => confirmThen(deck, 'load', () => {
-        sounds.playCorrect();
-        onLoad({ ...deck, questions: deck.questions.map(q => ({ ...q })) });
-        toast.success(`“${deck.name}” is ready to play`);
-      })}
-      onEdit={isMine ? () => confirmThen(deck, 'edit', () => onEdit(deck as Deck)) : undefined}
-      onDuplicate={!isMine ? () => void handleDuplicate(deck) : undefined}
-      onExportPdf={() => {
-        sounds.playClick();
-        const useLiveBoard = Boolean(
-          isLiveGame && deck.id === activeBankId && liveBoardQuestions && liveBoardQuestions.length > 0
-        );
-        setExportPdfDeck({
-          questions: useLiveBoard ? liveBoardQuestions! : deck.questions,
-          name: deck.name,
-          goal: deck.lessonGoal,
-          isBoardOrder: useLiveBoard,
-        });
-      }}
-      onArm={setArmed}
-      onDelete={isMine ? () => void handleDelete(deck.id) : undefined}
-      onTrimFiller={isMine ? count => void handleTrimFiller(deck as Deck, count) : undefined}
-    />
-  );
+  const renderCard = (deck: QuestionBank, isMine: boolean) => {
+    const deckFormat = getDeckFormat(deck);
+    const otherLabel = deckFormat === 'us_states' ? 'Super Quiz Adventure' : 'Invade the USA';
+    return (
+      <DeckCard
+        key={deck.id}
+        deck={deck}
+        armed={armed}
+        busy={busy}
+        isMine={isMine}
+        isActive={deck.id === effectiveActiveBankId}
+        isHostCategory={isHostCategory}
+        targetActivityLabel={activeCategory === 'us_states' ? 'Invade the USA' : 'Super Quiz Adventure'}
+        onLoad={() => {
+          if (!isHostCategory) {
+            sounds.playCorrect();
+            onLoadOtherCategory?.({ ...deck, format: deckFormat, questions: deck.questions.map(q => ({ ...q })) }, activeCategory);
+            return;
+          }
+          confirmThen(deck, 'load', () => {
+            sounds.playCorrect();
+            onLoad({ ...deck, format: deckFormat, questions: deck.questions.map(q => ({ ...q })) });
+            toast.success(`“${deck.name}” is ready to play`);
+          });
+        }}
+        onEdit={
+          isMine
+            ? () => {
+                if (!isHostCategory) {
+                  onEdit(deck as Deck);
+                  return;
+                }
+                confirmThen(deck, 'edit', () => onEdit(deck as Deck));
+              }
+            : undefined
+        }
+        onDuplicate={!isMine ? () => void handleDuplicate(deck) : undefined}
+        onCopyToOtherCategory={() => void handleCopyToOtherCategory(deck)}
+        copyToOtherTooltip={
+          deckFormat === 'us_states'
+            ? `Copy & adapt for ${otherLabel} (numbered blocks)`
+            : `Copy & adapt for ${otherLabel} (50 US states)`
+        }
+        onExportPdf={() => {
+          sounds.playClick();
+          const useLiveBoard = Boolean(
+            isHostCategory && isLiveGame && deck.id === activeBankId && liveBoardQuestions && liveBoardQuestions.length > 0
+          );
+          setExportPdfDeck({
+            questions: useLiveBoard ? liveBoardQuestions! : deck.questions,
+            name: deck.name,
+            goal: deck.lessonGoal,
+            isBoardOrder: useLiveBoard,
+            format: deckFormat,
+          });
+        }}
+        onArm={setArmed}
+        onDelete={isMine ? () => void handleDelete(deck.id) : undefined}
+        onTrimFiller={isMine && deckFormat !== 'us_states' ? count => void handleTrimFiller(deck as Deck, count) : undefined}
+      />
+    );
+  };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
           <h3 className="text-xl font-bold text-white">My Decks</h3>
           <p className="text-sm text-slate-400">
-            {mine.length} {mine.length === 1 ? 'deck' : 'decks'}
-            {mine.length > 0 && ' · drag a deck onto a folder to file it'}
+            {visibleMine.length} {visibleMine.length === 1 ? 'deck' : 'decks'} in{' '}
+            {activeCategory === 'us_states' ? 'Invade the USA' : 'Super Quiz Adventure'}
+            {visibleMine.length > 0 && ' · drag a deck onto a folder to file it'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -382,7 +510,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            New Question Set
+            {activeCategory === 'us_states' ? 'New State Set' : 'New Question Set'}
           </button>
           <button
             type="button"
@@ -406,6 +534,59 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
           </button>
           <input type="file" ref={importFileRef} accept=".json,application/json" onChange={handleImportJson} className="hidden" />
         </div>
+      </div>
+
+      {/* Category Switcher Tabs */}
+      <div className="px-5 py-2.5 bg-slate-950/60 border-b border-white/10 flex flex-wrap items-center gap-2 shrink-0" role="tablist" aria-label="Deck categories">
+        <button
+          id="studio-category-blocks-tab"
+          role="tab"
+          type="button"
+          aria-selected={activeCategory === 'blocks'}
+          onClick={() => {
+            if (activeCategory !== 'blocks') {
+              sounds.playClick();
+              setArmed(null);
+              onCategoryChange('blocks');
+            }
+          }}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
+            activeCategory === 'blocks'
+              ? 'bg-amber-500/20 text-amber-200 border-amber-400/70 shadow-sm'
+              : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white hover:bg-slate-800/80'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>Super Quiz Adventure</span>
+          <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-black/40 text-slate-300 font-normal">
+            Blocks · {blocksCount}
+          </span>
+        </button>
+
+        <button
+          id="studio-category-states-tab"
+          role="tab"
+          type="button"
+          aria-selected={activeCategory === 'us_states'}
+          onClick={() => {
+            if (activeCategory !== 'us_states') {
+              sounds.playClick();
+              setArmed(null);
+              onCategoryChange('us_states');
+            }
+          }}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
+            activeCategory === 'us_states'
+              ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/70 shadow-sm'
+              : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white hover:bg-slate-800/80'
+          }`}
+        >
+          <MapIcon className="w-4 h-4" />
+          <span>Invade the USA</span>
+          <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-black/40 text-slate-300 font-normal">
+            50 States · {statesCount}
+          </span>
+        </button>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
@@ -515,10 +696,14 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         {(showStarterExamples || builtInDeck) && (
           <section>
             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              {showStarterExamples ? 'Built-in & Starter Decks' : 'Built-in Edition Deck'}
+              {showStarterExamples
+                ? activeCategory === 'us_states'
+                  ? 'Built-in 50-State Deck'
+                  : 'Built-in & Starter Decks'
+                : 'Built-in Edition Deck'}
             </h4>
             <div className={DECK_GRID}>
-              {(showStarterExamples ? STARTER_QUESTION_BANKS : builtInDeck ? [builtInDeck] : []).map(deck =>
+              {(showStarterExamples ? visibleStarters : builtInDeck ? [builtInDeck] : []).map(deck =>
                 renderCard(deck, false)
               )}
             </div>
@@ -529,6 +714,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
       <AnimatePresence>
         {dialog === 'deck' && (
           <NewDeckDialog
+            category={activeCategory}
             folders={folders}
             busy={busy}
             onCancel={() => setDialog(null)}
@@ -541,18 +727,32 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
       </AnimatePresence>
 
       <AnimatePresence>
-        {exportPdfDeck && (
-          <ExportPdfModal
-            questions={exportPdfDeck.questions}
-            deckName={exportPdfDeck.name}
-            lessonGoal={exportPdfDeck.goal}
-            theme={theme}
-            isBoardOrder={exportPdfDeck.isBoardOrder}
-            autoShuffleEnabled={!exportPdfDeck.isBoardOrder && Boolean(isShuffleEnabled)}
-            onPreparedShuffleChange={onPreparedShuffleChange}
-            onClose={() => setExportPdfDeck(null)}
-          />
-        )}
+        {exportPdfDeck && (() => {
+          const pdfTheme: GameTheme =
+            exportPdfDeck.format === 'us_states'
+              ? 'alien_invasion'
+              : theme === 'alien_invasion' || !theme
+              ? UNIFIED_MARIO_DECK_THEME
+              : theme;
+          return (
+            <ExportPdfModal
+              questions={exportPdfDeck.questions}
+              deckName={exportPdfDeck.name}
+              lessonGoal={exportPdfDeck.goal}
+              theme={pdfTheme}
+              deckFormat={exportPdfDeck.format}
+              isBoardOrder={exportPdfDeck.isBoardOrder}
+              autoShuffleEnabled={
+                !exportPdfDeck.isBoardOrder &&
+                (isHostCategory && exportPdfDeck.format === effectiveHostFormat
+                  ? Boolean(isShuffleEnabled)
+                  : isAutoShuffleEnabled(pdfTheme))
+              }
+              onPreparedShuffleChange={onPreparedShuffleChange}
+              onClose={() => setExportPdfDeck(null)}
+            />
+          );
+        })()}
       </AnimatePresence>
     </div>
   );
@@ -603,28 +803,32 @@ const FIELD = 'w-full bg-black/40 border border-white/15 rounded-xl px-3 py-2 te
 const LABEL = 'block text-sm font-semibold text-slate-200 mb-1';
 
 function NewDeckDialog({
+  category,
   folders,
   busy,
   onCancel,
   onCreate,
 }: {
+  category: DeckFormat;
   folders: string[];
   busy: boolean;
   onCancel: () => void;
   onCreate: (values: NewDeckValues) => void;
 }) {
+  const isStates = category === 'us_states';
   const [values, setValues] = useState<NewDeckValues>({
     name: '',
     lessonGoal: '',
     description: '',
     folder: '',
-    count: 20,
+    count: isStates ? 50 : 20,
     type: 'open_trivia',
   });
-  const [countInput, setCountInput] = useState('20');
+  const [countInput, setCountInput] = useState(isStates ? '50' : '20');
   const [nameError, setNameError] = useState(false);
   const set = (patch: Partial<NewDeckValues>) => setValues(prev => ({ ...prev, ...patch }));
   const commitCount = (raw: string): number => {
+    if (isStates) return 50;
     const parsed = parseInt(raw, 10);
     const clamped = Number.isNaN(parsed) ? 10 : Math.max(10, Math.min(60, parsed));
     set({ count: clamped });
@@ -633,7 +837,7 @@ function NewDeckDialog({
   };
 
   return (
-    <DialogShell title="New Question Set" onCancel={onCancel}>
+    <DialogShell title={isStates ? 'New Invade the USA Set' : 'New Question Set'} onCancel={onCancel}>
       <form
         className="px-5 pb-5 space-y-3.5"
         onSubmit={e => {
@@ -658,7 +862,7 @@ function NewDeckDialog({
               set({ name: e.target.value });
               setNameError(false);
             }}
-            placeholder="Unit 4: Animals"
+            placeholder={isStates ? 'Unit 4: US Geography & Grammar' : 'Unit 4: Animals'}
             className={FIELD}
           />
           {nameError && <p className="mt-1 text-xs text-rose-300">Enter a lesson title first.</p>}
@@ -677,17 +881,28 @@ function NewDeckDialog({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="new-deck-count" className={LABEL}>Questions</label>
-            <input
-              id="new-deck-count"
-              type="number"
-              min={10}
-              max={60}
-              value={countInput}
-              onChange={e => setCountInput(e.target.value)}
-              onBlur={() => commitCount(countInput)}
-              className={FIELD}
-            />
+            <label htmlFor="new-deck-count" className={LABEL}>
+              {isStates ? 'Map Slots' : 'Questions'}
+            </label>
+            {isStates ? (
+              <div
+                id="new-deck-count"
+                className="w-full bg-black/30 border border-fuchsia-400/30 rounded-xl px-3 py-2 text-sm text-fuchsia-200 font-semibold"
+              >
+                50 US States (AK–WY)
+              </div>
+            ) : (
+              <input
+                id="new-deck-count"
+                type="number"
+                min={10}
+                max={60}
+                value={countInput}
+                onChange={e => setCountInput(e.target.value)}
+                onBlur={() => commitCount(countInput)}
+                className={FIELD}
+              />
+            )}
           </div>
           <div>
             <label htmlFor="new-deck-type" className={LABEL}>Start each question as</label>
@@ -772,9 +987,13 @@ const DeckCard = React.memo(function DeckCard({
   busy,
   isMine,
   isActive,
+  isHostCategory,
+  targetActivityLabel,
   onLoad,
   onEdit,
   onDuplicate,
+  onCopyToOtherCategory,
+  copyToOtherTooltip,
   onExportPdf,
   onArm,
   onDelete,
@@ -786,15 +1005,27 @@ const DeckCard = React.memo(function DeckCard({
   busy: boolean;
   isMine: boolean;
   isActive: boolean;
+  isHostCategory: boolean;
+  targetActivityLabel: string;
   onLoad: () => void;
   onEdit?: () => void;
   onDuplicate?: () => void;
+  onCopyToOtherCategory: () => void;
+  copyToOtherTooltip: string;
   onExportPdf: () => void;
   onArm: (next: Armed) => void;
   onDelete?: () => void;
   onTrimFiller?: (count: number) => void;
 }) {
   const isArmed = (mode: NonNullable<Armed>['mode']) => armed?.id === deck.id && armed.mode === mode;
+  const isStatesDeck = getDeckFormat(deck) === 'us_states';
+  const filledCount = useMemo(
+    () =>
+      deck.questions.filter(
+        q => q.type === 'mystery_card' || (q.title && q.title.trim().length > 0 && q.title !== 'Blank Question')
+      ).length,
+    [deck.questions]
+  );
   const fillerCount = useMemo(
     () => (onTrimFiller ? countTrailingDefaultFiller(deck.questions) : 0),
     [deck.questions, Boolean(onTrimFiller)]
@@ -822,7 +1053,13 @@ const DeckCard = React.memo(function DeckCard({
             </span>
           )}
         </div>
-        <span className="text-sm font-semibold text-amber-300 shrink-0">{deck.questions.length} Qs</span>
+        <span className={`text-xs font-semibold shrink-0 ${isStatesDeck ? 'text-fuchsia-300' : 'text-amber-300'}`}>
+          {isStatesDeck
+            ? filledCount < 50
+              ? `${filledCount}/50 States`
+              : '50 States'
+            : `${deck.questions.length} Qs`}
+        </span>
       </div>
 
       {deck.lessonGoal?.trim() && (
@@ -862,10 +1099,14 @@ const DeckCard = React.memo(function DeckCard({
           className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold border cursor-pointer transition-colors ${
             isArmed('load') ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-white/15'
           }`}
-          title="Use this deck in the game"
+          title={
+            isHostCategory
+              ? 'Use this deck in the activity'
+              : `Set as active deck for ${targetActivityLabel}`
+          }
         >
           <Play className="w-3.5 h-3.5" />
-          {isArmed('load') ? 'Replace?' : 'Load'}
+          {isArmed('load') ? 'Replace?' : isHostCategory ? 'Load' : 'Set Active'}
         </button>
         {onEdit && (
           <button
@@ -886,6 +1127,16 @@ const DeckCard = React.memo(function DeckCard({
             <Copy className="w-4 h-4" />
           </button>
         )}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onCopyToOtherCategory}
+          className={ICON_BUTTON}
+          title={copyToOtherTooltip}
+          aria-label={copyToOtherTooltip}
+        >
+          <ArrowRightLeft className="w-4 h-4" />
+        </button>
         <button type="button" onClick={onExportPdf} className={ICON_BUTTON} title="Download as PDF with a teacher answer key" aria-label={`Download ${deck.name} as PDF`}>
           <FileDown className="w-4 h-4" />
         </button>
