@@ -8,10 +8,12 @@ import { TeamAvatar } from './TeamAvatar';
 import { compressImageFile } from '@/shared/utils/imageUtils';
 import { shuffleWordLetters } from '@/shared/utils/shuffle';
 import { GameModalShell } from '@/shared/components/GameModalShell';
+import { MarkedPrompt } from '@/shared/components/MarkedPrompt';
 
 interface QuestionModalProps {
   question: GameQuestion;
   currentTeam: Team;
+  lessonGoal?: string;
   onClose: () => void;
   onAnswerCorrect: () => void;
   onAnswerIncorrect: () => void;
@@ -40,6 +42,7 @@ const getQuestionOptions = (q: GameQuestion): QuestionOption[] => {
 export const QuestionModal = React.memo(function QuestionModal({
   question,
   currentTeam,
+  lessonGoal,
   onClose,
   onAnswerCorrect,
   onAnswerIncorrect,
@@ -404,9 +407,16 @@ export const QuestionModal = React.memo(function QuestionModal({
         </div>
 
         <div className="flex-1 min-h-0 flex flex-col px-3 sm:px-5 lg:px-6 py-3 sm:py-4 gap-3 overflow-hidden">
+          {lessonGoal && lessonGoal.trim() && (
+            <div className="shrink-0 flex">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-400/40 text-indigo-100 text-xs sm:text-sm font-bold truncate max-w-full">
+                {lessonGoal.trim()}
+              </span>
+            </div>
+          )}
           {!(question.type === 'open_trivia' && currentImage) && (
             <h2 className="font-mario text-xl sm:text-2xl md:text-3xl lg:text-[2.15rem] text-yellow-300 leading-tight drop-shadow-md shrink-0">
-              {question.title}
+              <MarkedPrompt text={question.title} />
             </h2>
           )}
 
@@ -513,7 +523,7 @@ export const QuestionModal = React.memo(function QuestionModal({
                 {/* Right Side: Question Title & Answer */}
                 <div className="w-full flex-1 min-h-0 flex flex-col justify-center gap-4 sm:gap-6 p-1 sm:p-2 lg:p-4">
                   <h2 className="font-mario text-2xl sm:text-3xl lg:text-4xl text-yellow-300 leading-tight drop-shadow-md">
-                    {question.title}
+                    <MarkedPrompt text={question.title} />
                   </h2>
 
                   <div className="w-full">

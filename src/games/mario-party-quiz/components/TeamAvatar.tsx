@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { CharacterId } from '@/shared/types';
+import { CharacterId, CharacterThemeId } from '@/shared/types';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
+import { getCharacterArtUrl } from '@/shared/characterThemes';
+import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { TeamEmblem } from './TeamEmblems';
 
 interface TeamAvatarProps {
@@ -9,6 +11,7 @@ interface TeamAvatarProps {
   className?: string;
   customUrl?: string;
   showBorder?: boolean;
+  themeOverride?: CharacterThemeId;
 }
 
 const SIZE_MAP = {
@@ -32,8 +35,11 @@ export const TeamAvatar = React.memo(function TeamAvatar({
   className = '',
   customUrl,
   showBorder = true,
+  themeOverride,
 }: TeamAvatarProps) {
   const char = CHARACTERS[characterId];
+  const contextTheme = useCharacterTheme();
+  const effectiveTheme = themeOverride ?? contextTheme;
   const [imgError, setImgError] = useState(false);
   const [storedUrl, setStoredUrl] = useState<string | null>(() => {
     try {
@@ -53,11 +59,12 @@ export const TeamAvatar = React.memo(function TeamAvatar({
 
   useEffect(() => {
     setImgError(false);
-  }, [customUrl, storedUrl, characterId]);
+  }, [customUrl, storedUrl, characterId, effectiveTheme]);
 
   const sizeClass = SIZE_MAP[size] || SIZE_MAP.md;
-  const stockAvatar = char?.imageUrl;
+  const stockAvatar = getCharacterArtUrl(characterId, effectiveTheme) || char?.imageUrl;
   const activeImageUrl = customUrl || storedUrl || stockAvatar;
+  const isSvg = Boolean(activeImageUrl && activeImageUrl.toLowerCase().endsWith('.svg'));
 
   return (
     <div
@@ -71,7 +78,7 @@ export const TeamAvatar = React.memo(function TeamAvatar({
           alt={char?.name || 'Team Emblem'}
           onError={() => setImgError(true)}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-contain select-none pointer-events-none"
+          className={`w-full h-full ${isSvg ? 'object-contain' : 'object-cover object-center'} select-none pointer-events-none`}
         />
       ) : char ? (
         <TeamEmblem characterId={characterId} className="w-full h-full object-cover" />

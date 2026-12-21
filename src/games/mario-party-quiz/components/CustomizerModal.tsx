@@ -40,6 +40,7 @@ import {
   OpenTriviaQuestion,
   UnscrambleQuestion,
   GameTheme,
+  MarioMode,
 } from '@/shared/types';
 import { THEME_UI } from '@/shared/themeMeta';
 import { sounds } from '@/shared/utils/sound';
@@ -65,6 +66,7 @@ import { CLASSIC_QUESTIONS } from '@/games/mario-blast-classic/data/classicQuest
 
 interface CustomizerModalProps {
   theme: GameTheme;
+  mode?: MarioMode;
   blocks: BlockState[];
   onUpdateBlockQuestion: (blockId: number, question: GameQuestion) => void;
   onResetAllQuestions: () => void;
@@ -100,6 +102,7 @@ type BlockFilter = 'all' | 'filled' | 'empty';
  */
 export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(function CustomizerModal({
   theme,
+  mode,
   blocks,
   onUpdateBlockQuestion,
   onResetAllQuestions,
@@ -125,6 +128,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   onPreparedShuffleChange,
 }) {
   useBodyScrollLock();
+  const effectiveMode: MarioMode = mode ?? (theme === 'classic' ? 'classic' : 'blast');
   const { user, isLoggedIn, driveConnected, loginWithGoogle, reconnectDrive, saveQuestionBank } = useAuth();
 
   const [internalBankId, setInternalBankId] = useState<string | undefined>(activeBankId);
@@ -1148,23 +1152,21 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
               className="w-full bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/60"
             />
           </div>
-          {theme !== 'classic' && (
-            <div>
-              <label className="text-xs font-bold text-indigo-200 block mb-1">
-                Hint (optional):
-              </label>
-              <input
-                type="text"
-                value={q.hint || ''}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  updateDraftQuestion(prev => ({ ...prev, hint: val }));
-                }}
-                placeholder="e.g. eat → eaten"
-                className="w-full bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/60"
-              />
-            </div>
-          )}
+          <div>
+            <label className="text-xs font-bold text-indigo-200 block mb-1">
+              Hint (optional):
+            </label>
+            <input
+              type="text"
+              value={q.hint || ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                updateDraftQuestion(prev => ({ ...prev, hint: val }));
+              }}
+              placeholder="e.g. eat → eaten"
+              className="w-full bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/60"
+            />
+          </div>
         </div>
       );
     }
@@ -1238,7 +1240,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
               <p className="text-xs text-slate-400 truncate">
                 {view === 'editor'
                   ? editingDeck?.name
-                  : `Playing: ${currentActiveBankName || 'built-in questions'} · ${THEME_UI[theme].edition}`}
+                  : `Playing: ${currentActiveBankName || 'built-in questions'} · ${effectiveMode === 'blast' ? 'Blast' : 'Classic'}`}
               </p>
             </div>
           </div>
@@ -1515,25 +1517,11 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
           <MyDecksPanel
             activeBankId={currentActiveBankId}
             theme={theme}
-            builtInDeck={{
-              id: `builtin_${theme}`,
-              name: `${THEME_UI[theme].gameTitle} (Built-in)`,
-              lessonGoal: theme === 'classic' ? DEFAULT_CLASSIC_LESSON_GOAL : '',
-              questions:
-                theme === 'halloween'
-                  ? HALLOWEEN_QUESTIONS
-                  : theme === 'summer'
-                  ? SUMMER_QUESTIONS
-                  : theme === 'classic'
-                  ? CLASSIC_QUESTIONS
-                  : DEFAULT_QUESTIONS,
-              updatedAt: '',
-            }}
             isLiveGame={isLiveGame}
             liveBoardQuestions={isLiveGame ? blocks.map(b => b.question) : undefined}
             isShuffleEnabled={isShuffleEnabled}
             onPreparedShuffleChange={onPreparedShuffleChange}
-            showStarterExamples={theme === 'classic'}
+            showStarterExamples={true}
             onLoad={handleLoadDeck}
             onEdit={handleEditDeck}
             onActiveDeckRemoved={() => handleActiveBankChange(undefined, undefined)}

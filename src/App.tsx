@@ -3,23 +3,18 @@ import { AnimatePresence } from 'motion/react';
 import { Toaster } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider } from '@/shared/context/AuthContext';
-import { GameTheme } from '@/shared/types';
 import { sounds } from '@/shared/utils/sound';
 import { bgm } from '@/shared/utils/bgm';
 import { LauncherScreen } from '@/launcher/LauncherScreen';
 import { LauncherGame, PlayableGameModule } from '@/launcher/catalog';
 
-const MARIO_PARTY_QUIZ_MODULE: PlayableGameModule = 'mario-party-quiz';
-const MARIO_BLAST_CLASSIC_MODULE: PlayableGameModule = 'mario-blast-classic';
+const SUPER_MARIO_BLAST_MODULE: PlayableGameModule = 'mario-super-blast';
 const ALIEN_INVASION_MODULE: PlayableGameModule = 'alien-invasion';
 
 // Bolt Performance Optimization: Lazy-load game modules & modal to code-split large game assets
 // and decrease initial JavaScript payload for faster launcher initial page load (~70%+ reduction).
-const MarioPartyQuiz = lazy(() =>
-  import('@/games/mario-party-quiz').then(m => ({ default: m.MarioPartyQuiz }))
-);
-const MarioBlastClassic = lazy(() =>
-  import('@/games/mario-blast-classic').then(m => ({ default: m.MarioBlastClassic }))
+const SuperMarioBlast = lazy(() =>
+  import('@/games/mario-super-blast').then(m => ({ default: m.SuperMarioBlast }))
 );
 const AlienInvasion = lazy(() =>
   import('@/games/alien-invasion').then(m => ({ default: m.AlienInvasion }))
@@ -39,11 +34,7 @@ function GameLoadingFallback() {
 
 type ShellSession =
   | { kind: 'launcher' }
-  | {
-      kind: typeof MARIO_PARTY_QUIZ_MODULE;
-      theme: Exclude<GameTheme, 'classic'>;
-    }
-  | { kind: typeof MARIO_BLAST_CLASSIC_MODULE; initialOpenStudio?: boolean }
+  | { kind: typeof SUPER_MARIO_BLAST_MODULE; initialOpenStudio?: boolean }
   | { kind: typeof ALIEN_INVASION_MODULE };
 
 function AppShell() {
@@ -74,31 +65,27 @@ function AppShell() {
   const handleLaunchGame = useCallback((game: LauncherGame) => {
     if (!game.isPlayable) return;
     bgm.pause();
-    if (game.gameModule === MARIO_BLAST_CLASSIC_MODULE) {
-      setSession({ kind: MARIO_BLAST_CLASSIC_MODULE });
+    if (game.gameModule === SUPER_MARIO_BLAST_MODULE) {
+      setSession({ kind: SUPER_MARIO_BLAST_MODULE });
       return;
     }
     if (game.gameModule === ALIEN_INVASION_MODULE) {
       setSession({ kind: ALIEN_INVASION_MODULE });
       return;
     }
-    if (game.gameModule !== MARIO_PARTY_QUIZ_MODULE) return;
-    // Classic is its own module; the board engine only runs the seasonal themes
-    const theme = !game.themeKey || game.themeKey === 'classic' ? 'summer' : game.themeKey;
-    setSession({ kind: MARIO_PARTY_QUIZ_MODULE, theme });
   }, []);
 
-  // The Studio edits the Classic deck, so open it inside Super Blast Classic
+  // The Studio edits the shared Mario deck, so open it inside Super Mario Blast
   const handleOpenStudioFromLauncher = useCallback(() => {
     bgm.pause();
     sounds.playClick();
-    setSession({ kind: MARIO_BLAST_CLASSIC_MODULE, initialOpenStudio: true });
+    setSession({ kind: SUPER_MARIO_BLAST_MODULE, initialOpenStudio: true });
   }, []);
 
-  if (session.kind === MARIO_BLAST_CLASSIC_MODULE) {
+  if (session.kind === SUPER_MARIO_BLAST_MODULE) {
     return (
       <Suspense fallback={<GameLoadingFallback />}>
-        <MarioBlastClassic
+        <SuperMarioBlast
           onExitToLauncher={exitToLauncher}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
@@ -116,19 +103,6 @@ function AppShell() {
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
           onOpenStudio={handleOpenStudioFromLauncher}
-        />
-      </Suspense>
-    );
-  }
-
-  if (session.kind === MARIO_PARTY_QUIZ_MODULE) {
-    return (
-      <Suspense fallback={<GameLoadingFallback />}>
-        <MarioPartyQuiz
-          initialTheme={session.theme}
-          onExitToLauncher={exitToLauncher}
-          soundEnabled={soundEnabled}
-          onToggleSound={handleToggleSound}
         />
       </Suspense>
     );

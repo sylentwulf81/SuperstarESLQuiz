@@ -4,7 +4,7 @@ import {
   Sparkles, Zap, Ghost, Crown, Flame, Gift, Coins, ShieldAlert,
   Trophy, BoxSelect, ArrowRightLeft, ArrowDown, ArrowRight, Dices, TrendingUp, TrendingDown, Check, Star, SkipForward, Droplets, Shuffle, X
 } from 'lucide-react';
-import { RewardCard, Team, RewardCardActionOptions } from '@/shared/types';
+import { MarioMode, RewardCard, Team, RewardCardActionOptions } from '@/shared/types';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
 import { isCatchUpRestrictedTeam } from '@/games/mario-party-quiz/data/rewards';
 import { shuffleRivalCoinTotals } from '@/games/mario-blast-classic/data/classicRewards';
@@ -22,6 +22,7 @@ interface RewardRouletteModalProps {
   currentTeam: Team;
   teams: Team[];
   theme?: 'summer' | 'christmas' | 'classic' | 'halloween';
+  mode?: MarioMode;
   onCardSelected: (card: RewardCard, options?: RewardCardActionOptions) => void;
   onClose: () => void;
   showCatchUpNote?: boolean;
@@ -391,6 +392,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
   currentTeam,
   teams,
   theme: gameTheme,
+  mode,
   onCardSelected,
   onClose,
   showCatchUpNote = false,
@@ -399,6 +401,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
   zIndexClass,
 }: RewardRouletteModalProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(startInReveal ? 0 : null);
+  const isClassicMode = mode ? mode === 'classic' : gameTheme === 'classic';
   const [revealedIndices, setRevealedIndices] = useState<number[]>(startInReveal ? cards.map((_, i) => i) : []);
   const [phase, setPhase] = useState<'pick' | 'reveal'>(startInReveal ? 'reveal' : 'pick');
   const [selectedCard, setSelectedCard] = useState<RewardCard | null>(startInReveal ? cards[0] ?? null : null);
@@ -466,24 +469,24 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
   );
 
   const isClassicInteractive =
-    gameTheme === 'classic' &&
+    isClassicMode &&
     phase === 'reveal' &&
     Boolean(selectedCard) &&
     !isStandardRevealCard(selectedCard!.type);
   const isClassicRoundEnderCard =
-    gameTheme === 'classic' &&
+    isClassicMode &&
     (selectedCard?.type === 'gold_star' ||
       selectedCard?.type === 'bowser_revolution' ||
       selectedCard?.type === 'bowser_fury');
 
   useEffect(() => {
-    if (gameTheme !== 'classic' || phase !== 'reveal' || !selectedCard) return;
+    if (!isClassicMode || phase !== 'reveal' || !selectedCard) return;
     if (selectedCard.type === 'gold_star') sounds.playSuperstar();
-  }, [gameTheme, phase, selectedCard]);
+  }, [isClassicMode, phase, selectedCard]);
 
   useEffect(() => {
     const inked =
-      gameTheme === 'classic' &&
+      isClassicMode &&
       phase === 'reveal' &&
       Boolean(currentTeam.blooperNextCoin) &&
       Boolean(selectedCard && selectedCard.coins > 0) &&
@@ -495,7 +498,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
     setInkClaimReady(false);
     const t = window.setTimeout(() => setInkClaimReady(true), 1450);
     return () => window.clearTimeout(t);
-  }, [gameTheme, phase, currentTeam.blooperNextCoin, currentTeam.skipNextCoinReward, selectedCard]);
+  }, [isClassicMode, phase, currentTeam.blooperNextCoin, currentTeam.skipNextCoinReward, selectedCard]);
 
   const getCardIcon = (type: string, className: string) => {
     switch (type) {
@@ -653,7 +656,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
               : card.type === 'ghost_steal_5'
                 ? 'DIE STEAL'
                 : card.type === 'king_boo' || card.type === 'boo_steal_10'
-                  ? gameTheme === 'classic'
+                  ? isClassicMode
                     ? 'SHUFFLE'
                     : 'ALL STEAL'
                   : card.type === 'blue_shell'
@@ -795,18 +798,18 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
   const blooperTarget = blooperTargetTeamId ? teamsMap.get(blooperTargetTeamId) ?? null : null;
   const revealArt = selectedCard ? getRevealArt(selectedCard.type) : undefined;
   const blooperedPayout =
-    gameTheme === 'classic' &&
+    isClassicMode &&
     Boolean(currentTeam.blooperNextCoin) &&
     Boolean(selectedCard && selectedCard.coins > 0) &&
     !currentTeam.skipNextCoinReward;
   const mushroomBoost =
-    gameTheme === 'classic' &&
+    isClassicMode &&
     Boolean(currentTeam.doubleNextCoinReward) &&
     Boolean(selectedCard && selectedCard.coins > 0) &&
     !currentTeam.skipNextCoinReward &&
     !blooperedPayout;
   const isClassicKingBooShuffle =
-    gameTheme === 'classic' &&
+    isClassicMode &&
     Boolean(selectedCard && (selectedCard.type === 'king_boo' || selectedCard.type === 'boo_steal_10'));
   const isBooStealCard = Boolean(
     selectedCard && (selectedCard.type === 'ghost_steal_5' || selectedCard.type === 'boo_steal_5')
@@ -828,7 +831,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
             </div>
             <CoinScore coins={currentTeam.coins} />
             {phase === 'reveal' &&
-              gameTheme === 'classic' &&
+              isClassicMode &&
               (selectedCard?.type === 'king_boo' || selectedCard?.type === 'boo_steal_10') && (
                 <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[0.625rem] font-black uppercase tracking-widest shrink-0">
                   Safe
@@ -1004,14 +1007,14 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                       isBooStealCard || isClassicKingBooShuffle ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'
                     }`}
                   >
-                    {gameTheme === 'classic' &&
+                    {isClassicMode &&
                       isClassicInteractive &&
                       selectedCard.type !== 'king_boo' &&
                       selectedCard.type !== 'boo_steal_10' &&
                       !isBooStealCard && (
                       <TeamCoinBank teams={teams} currentTeamId={currentTeam.id} />
                     )}
-                    {gameTheme !== 'classic' && !isBooStealCard && (
+                    {!isClassicMode && !isBooStealCard && (
                       <p className="font-mario text-xl sm:text-2xl text-amber-200 leading-tight">
                         {selectedCard.subtitle}
                       </p>
@@ -1154,7 +1157,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
 
                     {/* 2. KING BOO: Classic shuffles rival coins; Party Quiz steals from each */}
                     {(selectedCard.type === 'king_boo' || selectedCard.type === 'boo_steal_10') && (
-                      gameTheme === 'classic' ? (
+                      isClassicMode ? (
                         <div className="flex-1 w-full p-1.5 sm:p-2 gap-1.5 overflow-hidden flex flex-col min-h-0 bg-fuchsia-950/80 rounded-2xl border border-fuchsia-500/50">
                           <div className="flex items-center justify-center gap-1.5 shrink-0 text-fuchsia-200">
                             <Crown className="w-5 h-5 text-fuchsia-300" />
@@ -1255,7 +1258,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                     {/* 3. BOWSER'S REVOLUTION: Swap coin totals with one other team */}
                     {selectedCard.type === 'bowser_revolution' && (
                       <div className="bg-orange-950/80 rounded-2xl border border-orange-500/50 flex flex-col gap-2 p-2.5 min-h-0 flex-1">
-                        {gameTheme !== 'classic' && (
+                        {!isClassicMode && (
                           <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 shrink-0">
                             <TeamAvatar characterId={currentTeam.characterId} size="xl" customUrl={currentTeam.customImageUrl} />
                             <CoinScore coins={currentTeam.coins} size="lg" />
@@ -1279,14 +1282,14 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                                     sounds.playBowser();
                                   }}
                                   className={`w-24 sm:w-28 rounded-xl border ${oppChar.bgColor} bg-opacity-70 text-white font-bold transition-all cursor-pointer flex flex-col items-center ${
-                                    gameTheme === 'classic' ? 'p-2 gap-1' : 'p-3 gap-1.5'
+                                    isClassicMode ? 'p-2 gap-1' : 'p-3 gap-1.5'
                                   } ${
                                     isSelected ? 'border-yellow-300 ring-4 ring-orange-400 scale-105' : 'border-white/30 hover:scale-102'
                                   }`}
                                 >
                                   <TeamAvatar
                                     characterId={opp.characterId}
-                                    size={gameTheme === 'classic' ? 'md' : 'lg'}
+                                    size={isClassicMode ? 'md' : 'lg'}
                                     customUrl={opp.customImageUrl}
                                   />
                                   <span className="text-xs sm:text-sm font-black truncate w-full text-center">{opp.name}</span>
@@ -1311,13 +1314,13 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                               type="button"
                               onClick={handleFinishBowserRevolution}
                               className={`bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white font-mario rounded-2xl shadow-xl border-2 border-orange-300 flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95 ${
-                                gameTheme === 'classic'
+                                isClassicMode
                                   ? 'w-full px-4 py-3 text-lg sm:text-xl'
                                   : 'px-8 py-3.5 text-xl sm:text-2xl'
                               }`}
                             >
                               <Flame className="w-6 h-6" />
-                              {gameTheme === 'classic' ? 'SWAP — ROUND OVER' : 'SWAP!'}
+                              {isClassicMode ? 'SWAP — ROUND OVER' : 'SWAP!'}
                             </button>
                           </div>
                           )}
@@ -1331,7 +1334,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                         <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 shrink-0">
                           <Flame className="w-7 h-7 text-red-500 animate-pulse" />
                           <h4 className="font-mario text-3xl sm:text-4xl text-white">RIVALS −5</h4>
-                          {gameTheme === 'classic' && (
+                          {isClassicMode && (
                             <span className="px-2.5 py-1 rounded-full bg-red-600 text-white text-[0.625rem] font-black uppercase tracking-widest">
                               Round over
                             </span>
@@ -1363,7 +1366,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                             className="px-8 py-3.5 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-mario text-xl sm:text-2xl rounded-2xl shadow-xl border-2 border-red-300 flex items-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95"
                           >
                             <Flame className="w-6 h-6" />
-                            {gameTheme === 'classic' ? '−5 — ROUND OVER' : '−5!'}
+                            {isClassicMode ? '−5 — ROUND OVER' : '−5!'}
                           </button>
                         </div>
                       </div>
@@ -1393,7 +1396,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                                     sounds.playBlooper();
                                   }}
                                   className={`relative h-full w-full rounded-xl border ${oppChar.bgColor} bg-opacity-70 text-white font-bold cursor-pointer flex flex-col items-center ${
-                                    gameTheme === 'classic' ? 'p-2 gap-1' : 'p-3 gap-1.5'
+                                    isClassicMode ? 'p-2 gap-1' : 'p-3 gap-1.5'
                                   } ${
                                     isSelected ? 'border-yellow-300 ring-4 ring-indigo-400' : 'border-white/30 hover:brightness-110'
                                   }`}
@@ -1412,7 +1415,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                                   )}
                                   <TeamAvatar
                                     characterId={opp.characterId}
-                                    size={gameTheme === 'classic' ? 'md' : 'lg'}
+                                    size={isClassicMode ? 'md' : 'lg'}
                                     customUrl={opp.customImageUrl}
                                   />
                                   <span className="text-xs sm:text-sm font-black truncate w-full text-center">{opp.name}</span>
@@ -1428,7 +1431,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                             type="button"
                             onClick={handleFinishBlooper}
                             className={`bg-gradient-to-r from-indigo-600 to-blue-700 hover:from-indigo-500 hover:to-blue-600 text-white font-mario rounded-2xl shadow-xl border-2 border-indigo-200 flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 active:brightness-95 ${
-                              gameTheme === 'classic' ? 'w-full px-4 py-3 text-lg sm:text-xl' : 'px-8 py-3.5 text-xl sm:text-2xl'
+                              isClassicMode ? 'w-full px-4 py-3 text-lg sm:text-xl' : 'px-8 py-3.5 text-xl sm:text-2xl'
                             }`}
                           >
                             <Droplets className="w-6 h-6" />
@@ -1529,7 +1532,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                       </div>
                     )}
 
-                    {gameTheme === 'classic' &&
+                    {isClassicMode &&
                       (selectedCard.type === 'super_star_x2' || selectedCard.type === 'mushroom_x2') && (
                       <div className="flex-1 min-h-0 w-full flex items-center justify-center">
                         <button
@@ -1545,9 +1548,9 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
 
                     {/* Standard Cards (Coins, Super Mushroom on Party Quiz, Blue Shell, Gold Star) */}
                     {isStandardRevealCard(selectedCard.type) &&
-                      !(gameTheme === 'classic' &&
+                      !(isClassicMode &&
                         (selectedCard.type === 'super_star_x2' || selectedCard.type === 'mushroom_x2')) && (
-                      gameTheme === 'classic' ? (
+                      isClassicMode ? (
                         <div className="flex-1 min-h-0 w-full flex flex-col">
                           <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2">
                             <EffectHero card={selectedCard} mushroomBoost={mushroomBoost} bloopered={blooperedPayout} />

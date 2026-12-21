@@ -56,8 +56,7 @@ function hexToRgba(hex: string, alpha: number): string {
 
 function getCategoryIcon(cat: LibraryFilter) {
   switch (cat) {
-    case 'board_turn_based': return <Compass className="w-3.5 h-3.5" />;
-    case 'board_classic': return <Zap className="w-3.5 h-3.5" />;
+    case 'super_blast': return <Star className="w-3.5 h-3.5" />;
     case 'map_takeover': return <Rocket className="w-3.5 h-3.5" />;
     case 'quiz_show': return <Tv className="w-3.5 h-3.5" />;
     case 'action': return <Flame className="w-3.5 h-3.5" />;
@@ -391,8 +390,7 @@ export const LauncherScreen: React.FC<LauncherScreenProps> = React.memo(function
       const matchesCategory =
         selectedCategory === 'all'
           ? true
-          : selectedCategory === 'board_turn_based' ||
-              selectedCategory === 'board_classic' ||
+          : selectedCategory === 'super_blast' ||
               selectedCategory === 'map_takeover'
             ? game.activityStyle === selectedCategory
             : game.category === selectedCategory;
@@ -589,13 +587,7 @@ export const LauncherScreen: React.FC<LauncherScreenProps> = React.memo(function
                             sounds.playGameStart();
                             onLaunchGame(game);
                           }}
-                          className={`w-full py-2.5 px-3 rounded-xl font-mario text-xs sm:text-sm font-bold shadow flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                            game.themeKey === 'christmas'
-                              ? 'bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-slate-950'
-                              : game.themeKey === 'classic'
-                                ? 'bg-gradient-to-r from-rose-500 to-amber-400 hover:from-rose-400 hover:to-amber-300 text-slate-950'
-                                : 'bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950'
-                          }`}
+                          className="w-full py-2.5 px-3 rounded-xl font-mario text-xs sm:text-sm font-bold shadow flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" />
                           START

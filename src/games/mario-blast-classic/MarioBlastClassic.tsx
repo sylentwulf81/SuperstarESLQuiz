@@ -19,7 +19,7 @@ import { MysteryBlocksMiniGame } from './components/MysteryBlocksMiniGame';
 import { SuperMushroomMiniGame } from './components/SuperMushroomMiniGame';
 import { RoundOverOverlay } from './components/RoundOverOverlay';
 import { useStageScale } from '@/shared/hooks/useStageScale';
-import { BlockState, GameQuestion, RewardCard, RewardCardActionOptions, Team } from '@/shared/types';
+import { BlockState, CharacterThemeId, GameQuestion, RewardCard, RewardCardActionOptions, Team } from '@/shared/types';
 import { loadShowCatchUpNote, persistShowCatchUpNote } from '@/games/mario-party-quiz/data/rewards';
 import { loadClassicTestGame, persistClassicTestGame } from './data/classicRewards';
 import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
@@ -46,6 +46,8 @@ import {
 export const MARIO_BLAST_CLASSIC_MODULE = 'mario-blast-classic' as const;
 
 export interface MarioBlastClassicProps {
+  characterTheme?: CharacterThemeId;
+  onBackToConfigure?: () => void;
   onExitToLauncher: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
@@ -56,6 +58,8 @@ export interface MarioBlastClassicProps {
 const CLASSIC_THEME = 'classic' as const;
 
 export function MarioBlastClassic({
+  characterTheme = 'default',
+  onBackToConfigure,
   onExitToLauncher,
   soundEnabled,
   onToggleSound,
@@ -118,11 +122,11 @@ export function MarioBlastClassic({
   }, [runEffects]);
 
   useEffect(() => {
-    preloadRevealArt();
+    preloadRevealArt(characterTheme);
     return () => {
       bgm.pause();
     };
-  }, []);
+  }, [characterTheme]);
 
   const {
     view, teams, currentTeamIndex, blocks, selectedBlockId, slots, drawnTeamIds, passedTeamIds,
@@ -272,10 +276,14 @@ export function MarioBlastClassic({
         {view === 'setup' && (
           <SetupScreen
             theme={theme}
+            mode="classic"
+            characterTheme={characterTheme}
+            deckName={deck.activeBankName}
             lessonGoal={deck.lessonGoal}
             onStartGame={handleStartGame}
             onOpenRules={() => setIsRulesModalOpen(true)}
             onOpenStudio={() => setIsCustomizerOpen(true)}
+            onBackToConfigure={onBackToConfigure}
             onBackToLauncher={onExitToLauncher}
             deckLength={deck.deckLength}
             isShuffleEnabled={autoShuffleOn}
@@ -288,6 +296,8 @@ export function MarioBlastClassic({
           <div className="flex-1 flex flex-col min-h-0">
             <HeaderNav
               theme={theme}
+              mode="classic"
+              characterTheme={characterTheme}
               currentTeam={activeTeam}
               teams={teams}
               soundEnabled={soundEnabled}
@@ -388,6 +398,7 @@ export function MarioBlastClassic({
             currentTeam={answeringTeam}
             teams={teams}
             theme="classic"
+            mode="classic"
             startInReveal
             zIndexClass="z-[60]"
             onCardSelected={handleRewardResolved}
@@ -440,6 +451,7 @@ export function MarioBlastClassic({
         {isCustomizerOpen && (
           <CustomizerModal
             theme={theme}
+            mode="classic"
             blocks={blocks}
             onUpdateBlockQuestion={deck.handleUpdateBlockQuestion}
             onResetAllQuestions={deck.handleResetAllQuestions}
@@ -471,7 +483,7 @@ export function MarioBlastClassic({
         {isBoardExportPdfOpen && (
           <ExportPdfModal
             questions={blocks.map(b => b.question)}
-            deckName={deck.activeBankName || THEME_UI[theme].gameTitle}
+            deckName={deck.activeBankName || 'Super Mario Blast'}
             lessonGoal={deck.lessonGoal}
             isBoardOrder
             onClose={() => setIsBoardExportPdfOpen(false)}

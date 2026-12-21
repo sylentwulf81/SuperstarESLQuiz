@@ -7,11 +7,10 @@ export type GameCategory = 'all' | 'board' | 'quiz_show' | 'action' | 'seasonal'
  * Board Classic: every team can answer. Board Turn-Based: one team at a time.
  * Map Takeover: paint the map (Invade the USA, later Invade Japan, …).
  */
-export type ActivityStyle = 'board_classic' | 'board_turn_based' | 'map_takeover';
+export type ActivityStyle = 'super_blast' | 'map_takeover';
 
 export const ACTIVITY_STYLE_LABELS: Record<ActivityStyle, string> = {
-  board_classic: 'Board Classic',
-  board_turn_based: 'Board Turn-Based',
+  super_blast: 'Super Blast',
   map_takeover: 'Map Takeover',
 };
 
@@ -19,8 +18,7 @@ export type LibraryFilter = 'all' | ActivityStyle | Exclude<GameCategory, 'all' 
 
 export const LIBRARY_FILTERS: LibraryFilter[] = [
   'all',
-  'board_turn_based',
-  'board_classic',
+  'super_blast',
   'map_takeover',
   'quiz_show',
   'action',
@@ -30,8 +28,7 @@ export const LIBRARY_FILTERS: LibraryFilter[] = [
 
 export const LIBRARY_FILTER_LABELS: Record<LibraryFilter, string> = {
   all: 'All Activities',
-  board_turn_based: 'Turn-Based',
-  board_classic: 'Classic',
+  super_blast: 'Super Blast',
   map_takeover: 'Map Takeover',
   quiz_show: 'Quiz Show',
   action: 'Action',
@@ -39,7 +36,7 @@ export const LIBRARY_FILTER_LABELS: Record<LibraryFilter, string> = {
   seasonal: 'Seasonal',
 };
 
-export type PlayableGameModule = 'mario-party-quiz' | 'mario-blast-classic' | 'alien-invasion';
+export type PlayableGameModule = 'mario-super-blast' | 'alien-invasion';
 
 export interface LauncherGame {
   id: string;
@@ -79,102 +76,24 @@ export interface LauncherGame {
 
 export const LAUNCHER_GAMES: LauncherGame[] = [
   {
-    id: 'mario_party_summer',
-    title: 'Super Summer Blast',
-    shortTitle: 'Super Summer Blast',
-    tagline: '60-Block Mystery Roulette & Interactive ESL Board Activity',
-    description: 'The flagship classroom board activity! Teams pick mystery blocks, answer trivia challenges, and spin the roulette for Stars, Boo Steals, and Bowser Revolutions.',
+    id: 'super_mario_blast',
+    title: 'Super Mario Blast',
+    shortTitle: 'Super Mario Blast',
+    tagline: 'Choose Blast (Turn-Based) or Classic (Live Race) + Holiday Themes',
+    description:
+      'The all-in-one Mario classroom board activity! Pick Blast (turn-based mystery roulette) or Classic (live multi-team race), swap character holiday themes, and play with any question deck.',
     category: 'board',
-    activityStyle: 'board_turn_based',
+    activityStyle: 'super_blast',
     badge: 'CLASS READY',
     badgeColor: 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 shadow-yellow-500/30',
     isPlayable: true,
-    gameModule: 'mario-party-quiz',
-    themeKey: 'summer',
+    gameModule: 'mario-super-blast',
     hasTeacherGuide: true,
     cover: {
-      heroGradient: 'from-amber-600 via-orange-600 to-yellow-500',
-      cardGradient: 'from-amber-950/90 via-slate-900/95 to-orange-950/80',
+      heroGradient: 'from-amber-600 via-orange-500 to-rose-500',
+      cardGradient: 'from-amber-950/90 via-slate-900/95 to-rose-950/80',
       borderGlow: 'hover:border-amber-400/80 hover:shadow-[0_0_30px_rgba(245,158,11,0.35)]',
       accentColor: '#f59e0b',
-      icon: 'Sun',
-      coverArtEmoji: '🏖️',
-      patternType: 'palm',
-      backgroundImage: '/assets/boxart/boxart_supersummerblast.jpeg',
-    },
-    stats: {
-      players: '2 – 8 Teams',
-      duration: '20 – 45 Min',
-      questions: '60 Curated Blocks',
-      grades: 'Elementary & JHS',
-    },
-    features: [
-      '60 Curated Summer ESL & General Trivia Questions',
-      '6-Card Mystery Roulette Draw System',
-      'Double Turns, Boo Stealing & Bowser Revolutions',
-      'Star captures, coin races, and classroom-safe item cards',
-    ],
-    powerpointInspiration: 'Upgrades the 50-slide summer PPT with real sound effects, audio, and coin physics',
-  },
-  {
-    id: 'mario_party_winter',
-    title: 'Super Winter Blast',
-    shortTitle: 'Super Winter Blast',
-    tagline: 'Festive Winter Mystery Board with Snowy Surprises',
-    description: 'A cozy holiday edition featuring winter-themed trivia, holiday vocabulary, Christmas carol sing-along rewards, and chilly Blizzard events.',
-    category: 'seasonal',
-    activityStyle: 'board_turn_based',
-    badge: 'CLASS READY',
-    badgeColor: 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 shadow-cyan-500/30',
-    isPlayable: true,
-    gameModule: 'mario-party-quiz',
-    themeKey: 'christmas',
-    hasTeacherGuide: true,
-    cover: {
-      heroGradient: 'from-cyan-700 via-blue-700 to-indigo-900',
-      cardGradient: 'from-blue-950/90 via-slate-900/95 to-cyan-950/80',
-      borderGlow: 'hover:border-cyan-400/80 hover:shadow-[0_0_30px_rgba(34,211,238,0.35)]',
-      accentColor: '#38bdf8',
-      icon: 'Snowflake',
-      coverArtEmoji: '❄️',
-      patternType: 'snow',
-      backgroundImage: '/assets/boxart/boxart_superwinterblast.jpeg',
-    },
-    stats: {
-      players: '2 – 8 Teams',
-      duration: '20 – 45 Min',
-      questions: '60 Holiday Blocks',
-      grades: 'All Grades',
-    },
-    features: [
-      'Festive Christmas & Winter Holiday Questions',
-      'Carol Sing-Along Surprise Rewards',
-      'Winterized Soundboard & Particle Engine',
-      'Star captures, coin races, and classroom-safe item cards',
-      'Snowy Visual Theme with Frost Effects',
-    ],
-    powerpointInspiration: 'Replaces seasonal winter PPT activities with animated snow and holiday music',
-  },
-  {
-    id: 'mario_blast_classic',
-    title: 'Super Blast Classic',
-    shortTitle: 'Super Blast Classic',
-    tagline: 'Have You Ever…? Live Classroom Race & Mystery Cards',
-    description:
-      'Board Classic: one team picks the block, all teams can answer, and winners draw mystery cards. Race for first pick — Stars and Bowser cards can slam the round shut.',
-    category: 'board',
-    activityStyle: 'board_classic',
-    badge: 'NEW',
-    badgeColor: 'bg-gradient-to-r from-rose-500 to-amber-400 text-slate-950 shadow-rose-500/30',
-    isPlayable: true,
-    gameModule: 'mario-blast-classic',
-    themeKey: 'classic',
-    hasTeacherGuide: true,
-    cover: {
-      heroGradient: 'from-rose-600 via-orange-500 to-amber-400',
-      cardGradient: 'from-rose-950/90 via-slate-900/95 to-amber-950/80',
-      borderGlow: 'hover:border-rose-400/80 hover:shadow-[0_0_30px_rgba(244,63,94,0.35)]',
-      accentColor: '#fb7185',
       icon: 'Star',
       coverArtEmoji: '⭐',
       patternType: 'gold',
@@ -183,16 +102,16 @@ export const LAUNCHER_GAMES: LauncherGame[] = [
     stats: {
       players: '2 – 8 Teams',
       duration: '20 – 45 Min',
-      questions: '60 Have You Ever',
-      grades: 'JHS Present Perfect',
+      questions: 'Custom & 6 Built-in Decks',
+      grades: 'Elementary & JHS',
     },
     features: [
-      'Any team can answer — host clicks the winner, then a card',
-      '6 to 8 mystery cards per question (scales with teams); one draw per team',
-      'Rare round-enders: Gold Star, Bowser Revolution, Bowser’s Fury, Piranha Plant',
-      'Same items as Summer & Winter, remapped for live play',
+      'Blast (Turn-Based) & Classic (Live Race) modes in one launcher',
+      'Holiday character themes: Default, Summer, Winter & Halloween (ready for more)',
+      'Shared Question Studio & Google Drive deck sync across both modes',
+      '2–8 teams with Stars, Boo Steals, Blue Shells & Bowser surprises',
     ],
-    powerpointInspiration: 'Recreates the original Have You Ever classroom PPT with live multi-team answering',
+    powerpointInspiration: 'Consolidates the Summer, Winter, Halloween, and Have You Ever Mario classroom PPTs into one streamlined launcher',
   },
   {
     id: 'alien_invasion',
@@ -231,45 +150,6 @@ export const LAUNCHER_GAMES: LauncherGame[] = [
       'Host-judged ESL prompts on every attack',
     ],
     powerpointInspiration: 'Rebuilds Invade the USA as a projected classroom conquest board',
-  },
-  {
-    id: 'mario_halloween_blast',
-    title: 'Super Halloween Blast',
-    shortTitle: 'Super Halloween Blast',
-    tagline: 'Spooky Mystery Blocks, Ghost Hunts & Haunted Cards',
-    description:
-      'The October seasonal edition! Teams take turns picking haunted mystery blocks, answering spooky ESL prompts, and drawing classroom-safe surprise cards.',
-    category: 'seasonal',
-    activityStyle: 'board_turn_based',
-    badge: 'CLASS READY',
-    badgeColor: 'bg-gradient-to-r from-orange-500 to-purple-600 text-white shadow-orange-500/30',
-    isPlayable: true,
-    gameModule: 'mario-party-quiz',
-    themeKey: 'halloween',
-    hasTeacherGuide: true,
-    cover: {
-      heroGradient: 'from-orange-700 via-purple-800 to-slate-950',
-      cardGradient: 'from-orange-950/90 via-slate-900/95 to-purple-950/80',
-      borderGlow: 'hover:border-orange-400/80 hover:shadow-[0_0_30px_rgba(249,115,22,0.35)]',
-      accentColor: '#f97316',
-      icon: 'Ghost',
-      coverArtEmoji: '🎃',
-      patternType: 'castle',
-      backgroundImage: '/assets/boxart/boxart_superhalloweenblast.jpeg',
-    },
-    stats: {
-      players: '2 – 8 Teams',
-      duration: '20 – 45 Min',
-      questions: '60 Spooky Blocks',
-      grades: 'Elementary & JHS',
-    },
-    features: [
-      '60 Curated Halloween ESL & Spooky Trivia Questions',
-      'Haunted Mystery Blocks & 6-Card Surprise Roulette',
-      'Full-Bleed Twilight Castle & Glowing Jack-o’-Lantern Backdrop',
-      'Boo Steals, Double Turns & Spooky Board Clears',
-    ],
-    powerpointInspiration: 'A Halloween classroom PPT upgrade with haunted blocks instead of static slides',
   },
   {
     id: 'jeopardy_showdown',

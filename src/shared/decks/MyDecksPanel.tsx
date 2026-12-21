@@ -515,7 +515,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         {(showStarterExamples || builtInDeck) && (
           <section>
             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              {showStarterExamples ? 'Examples' : 'Built-in Edition Deck'}
+              {showStarterExamples ? 'Built-in & Starter Decks' : 'Built-in Edition Deck'}
             </h4>
             <div className={DECK_GRID}>
               {(showStarterExamples ? STARTER_QUESTION_BANKS : builtInDeck ? [builtInDeck] : []).map(deck =>

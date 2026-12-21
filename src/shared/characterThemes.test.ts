@@ -1,0 +1,87 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  ALL_CHARACTER_IDS,
+  CHARACTER_THEMES,
+  CHARACTER_THEME_LIST,
+  getAllCharacterThemeArtUrls,
+  getCharacterArtUrl,
+  getCharacterThemeCoverage,
+  loadSavedCharacterTheme,
+  loadSavedMarioMode,
+  persistCharacterTheme,
+  persistMarioMode,
+} from './characterThemes';
+
+const PUBLIC_DIR = path.resolve(__dirname, '../../public');
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+describe('characterThemes', () => {
+  it('resolves a non-empty art URL for all 8 characters across every theme', () => {
+    for (const theme of CHARACTER_THEME_LIST) {
+      for (const charId of ALL_CHARACTER_IDS) {
+        const url = getCharacterArtUrl(charId, theme.id);
+        expect(url, `Missing resolved URL for ${theme.id}/${charId}`).toBeTruthy();
+      }
+      expect(getAllCharacterThemeArtUrls(theme.id).length).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('falls back to Default art when a character image is missing in a holiday theme', () => {
+    expect(getCharacterArtUrl('luigi', 'winter')).toBe(CHARACTER_THEMES.default.characterImages.luigi);
+    expect(getCharacterArtUrl('donkey_kong', 'summer')).toBe(CHARACTER_THEMES.default.characterImages.donkey_kong);
+    expect(getCharacterArtUrl('luigi', 'summer')).toBe(CHARACTER_THEMES.default.characterImages.luigi);
+    expect(getCharacterArtUrl('peach', 'halloween')).toBe(CHARACTER_THEMES.default.characterImages.peach);
+  });
+
+  it('reports exact theme coverage counts and missing character IDs', () => {
+    expect(getCharacterThemeCoverage('default')).toEqual({ ready: 8, total: 8, missing: [] });
+    expect(getCharacterThemeCoverage('summer')).toEqual({
+      ready: 6,
+      total: 8,
+      missing: ['donkey_kong', 'luigi'],
+    });
+    expect(getCharacterThemeCoverage('winter')).toEqual({
+      ready: 7,
+      total: 8,
+      missing: ['luigi'],
+    });
+    expect(getCharacterThemeCoverage('halloween')).toEqual({
+      ready: 7,
+      total: 8,
+      missing: ['peach'],
+    });
+  });
+
+  it('references only image files that actually exist under public/', () => {
+    for (const theme of CHARACTER_THEME_LIST) {
+      const urls = new Set([theme.previewImageUrl, ...Object.values(theme.characterImages).filter(Boolean) as string[]]);
+      for (const url of urls) {
+        const rel = url.replace(/^\/+/, '');
+        const fullPath = path.join(PUBLIC_DIR, rel);
+        expect(fs.existsSync(fullPath), `Asset does not exist on disk: ${fullPath}`).toBe(true);
+      }
+    }
+  });
+
+  it('persists and safely validates saved character theme and Mario mode', () => {
+    expect(loadSavedCharacterTheme()).toBe('default');
+    expect(loadSavedMarioMode()).toBe('blast');
+
+    persistCharacterTheme('winter');
+    expect(loadSavedCharacterTheme()).toBe('winter');
+
+    persistMarioMode('classic');
+    expect(loadSavedMarioMode()).toBe('classic');
+
+    localStorage.setItem('superstar_mario_character_theme_v1', 'invalid-theme');
+    expect(loadSavedCharacterTheme()).toBe('default');
+
+    localStorage.setItem('superstar_mario_mode_v1', 'invalid-mode');
+    expect(loadSavedMarioMode()).toBe('blast');
+  });
+});

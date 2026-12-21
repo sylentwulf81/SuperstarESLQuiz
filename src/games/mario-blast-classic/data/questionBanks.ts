@@ -1,6 +1,9 @@
 import { OpenTriviaQuestion, Question } from '@/shared/types';
 import { CLASSIC_QUESTIONS } from './classicQuestions';
 import { DEFAULT_CLASSIC_LESSON_GOAL } from './classicLesson';
+import { SUMMER_QUESTIONS } from '@/games/mario-party-quiz/data/summerQuestions';
+import { DEFAULT_QUESTIONS } from '@/games/mario-party-quiz/data/questions';
+import { HALLOWEEN_QUESTIONS } from '@/games/mario-party-quiz/data/halloweenQuestions';
 
 export interface QuestionBank {
   id: string;
@@ -167,5 +170,23 @@ export const STARTER_QUESTION_BANKS: QuestionBank[] = [
     name: 'Will or would',
     lessonGoal: 'Will or would?',
     questions: toQuestions(WILL_OR_WOULD),
+  },
+  {
+    id: 'starter-summer-esl',
+    name: 'Summer ESL & Trivia',
+    lessonGoal: '',
+    questions: SUMMER_QUESTIONS,
+  },
+  {
+    id: 'starter-winter-holiday',
+    name: 'Winter & Holiday Trivia',
+    lessonGoal: '',
+    questions: DEFAULT_QUESTIONS,
+  },
+  {
+    id: 'starter-halloween-esl',
+    name: 'Halloween Spooky ESL',
+    lessonGoal: '',
+    questions: HALLOWEEN_QUESTIONS,
   },
 ];

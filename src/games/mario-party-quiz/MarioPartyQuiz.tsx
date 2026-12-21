@@ -17,7 +17,7 @@ import { BlueShellSkipOverlay } from './components/BlueShellSkipOverlay';
 import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
 import { THEME_UI } from '@/shared/themeMeta';
 import { useStageScale } from '@/shared/hooks/useStageScale';
-import { GameQuestion, RewardCard, GameTheme, RewardCardActionOptions, Team, BlockState } from '@/shared/types';
+import { GameQuestion, RewardCard, GameTheme, CharacterThemeId, RewardCardActionOptions, Team, BlockState, UNIFIED_MARIO_DECK_THEME } from '@/shared/types';
 import { loadShowCatchUpNote, persistShowCatchUpNote } from './data/rewards';
 import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
 import { EngineEffect, afterPaint, playEngineSound } from '@/shared/engineFx';
@@ -44,6 +44,8 @@ export { TOTAL_BLOCKS };
 export interface MarioPartyQuizProps {
   /** Seasonal board editions only; Classic runs in its own module (MarioBlastClassic). */
   initialTheme?: Exclude<GameTheme, 'classic'>;
+  characterTheme?: CharacterThemeId;
+  onBackToConfigure?: () => void;
   onExitToLauncher: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
@@ -51,12 +53,14 @@ export interface MarioPartyQuizProps {
 
 export function MarioPartyQuiz({
   initialTheme = 'summer',
+  characterTheme = 'default',
+  onBackToConfigure,
   onExitToLauncher,
   soundEnabled,
   onToggleSound,
 }: MarioPartyQuizProps) {
-  const theme = initialTheme;
-  const [state, setState] = useState(() => createTurnBasedState(createGameBlocks(initialTheme)));
+  const theme = UNIFIED_MARIO_DECK_THEME;
+  const [state, setState] = useState(() => createTurnBasedState(createGameBlocks(theme)));
   const [showCatchUpNote, setShowCatchUpNote] = useState(loadShowCatchUpNote);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
@@ -111,11 +115,11 @@ export function MarioPartyQuiz({
   }, [runEffects]);
 
   useEffect(() => {
-    preloadRevealArt();
+    preloadRevealArt(characterTheme);
     return () => {
       bgm.pause();
     };
-  }, []);
+  }, [characterTheme]);
 
   const { teams, blocks, selectedBlockId, rouletteCards, blueShellNotice, view, currentTeamIndex } = state;
 
@@ -189,8 +193,8 @@ export function MarioPartyQuiz({
 
   return (
     <div className="h-dvh max-h-dvh overflow-hidden text-slate-100 flex flex-col relative selection:bg-amber-400 selection:text-slate-950 bg-slate-950">
-      <ThemedBackdrop theme={theme} />
-      <AmbientParticles theme={theme} />
+      <ThemedBackdrop theme="classic" />
+      <AmbientParticles theme="classic" />
 
       <AnimatePresence>
         {toastMessage && (
@@ -210,9 +214,14 @@ export function MarioPartyQuiz({
         {view === 'setup' && (
           <SetupScreen
             theme={theme}
+            mode="blast"
+            characterTheme={characterTheme}
+            deckName={deck.activeBankName}
+            lessonGoal={deck.lessonGoal}
             onStartGame={handleStartGame}
             onOpenRules={() => setIsRulesModalOpen(true)}
             onOpenStudio={() => setIsCustomizerOpen(true)}
+            onBackToConfigure={onBackToConfigure}
             onBackToLauncher={onExitToLauncher}
             deckLength={deck.deckLength}
             isShuffleEnabled={autoShuffleOn}
@@ -225,6 +234,8 @@ export function MarioPartyQuiz({
           <div className="flex-1 flex flex-col min-h-0">
             <HeaderNav
               theme={theme}
+              mode="blast"
+              characterTheme={characterTheme}
               currentTeam={activeTeam}
               teams={teams}
               soundEnabled={soundEnabled}
@@ -305,6 +316,7 @@ export function MarioPartyQuiz({
           <QuestionModal
             question={selectedQuestion}
             currentTeam={activeTeam}
+            lessonGoal={deck.lessonGoal}
             onClose={() => dispatch({ type: 'CLOSE_QUESTION' })}
             onAnswerCorrect={() => dispatch({ type: 'ANSWER_CORRECT' })}
             onAnswerIncorrect={() => dispatch({ type: 'ANSWER_INCORRECT' })}
@@ -320,7 +332,7 @@ export function MarioPartyQuiz({
             cards={rouletteCards}
             currentTeam={activeTeam}
             teams={teams}
-            theme={theme}
+            mode="blast"
             onCardSelected={handleRewardCardSelected}
             onClose={() => dispatch({ type: 'CLOSE_ROULETTE' })}
             showCatchUpNote={showCatchUpNote}
@@ -342,6 +354,7 @@ export function MarioPartyQuiz({
         {isCustomizerOpen && (
           <CustomizerModal
             theme={theme}
+            mode="blast"
             blocks={blocks}
             onUpdateBlockQuestion={deck.handleUpdateBlockQuestion}
             onReorderBlocks={deck.handleReorderBlocks}
@@ -371,7 +384,7 @@ export function MarioPartyQuiz({
         {isBoardExportPdfOpen && (
           <ExportPdfModal
             questions={blocks.map(b => b.question)}
-            deckName={deck.activeBankName || THEME_UI[theme].gameTitle}
+            deckName={deck.activeBankName || 'Super Mario Blast'}
             lessonGoal={deck.lessonGoal}
             isBoardOrder
             onClose={() => setIsBoardExportPdfOpen(false)}

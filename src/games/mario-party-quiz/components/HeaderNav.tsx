@@ -21,7 +21,8 @@ import {
   EyeOff,
   FileDown
 } from 'lucide-react';
-import { Team, GameTheme } from '@/shared/types';
+import { CharacterThemeId, GameTheme, MarioMode, Team } from '@/shared/types';
+import { getCharacterTheme } from '@/shared/characterThemes';
 import { THEME_UI } from '@/shared/themeMeta';
 import { sounds } from '@/shared/utils/sound';
 import { MusicPlayer } from '@/shared/components/MusicPlayer';
@@ -32,6 +33,8 @@ import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 
 interface HeaderNavProps {
   theme: GameTheme;
+  mode?: MarioMode;
+  characterTheme?: CharacterThemeId;
   currentTeam: Team;
   teams: Team[];
   soundEnabled: boolean;
@@ -55,6 +58,8 @@ interface HeaderNavProps {
 
 export const HeaderNav = React.memo(function HeaderNav({
   theme,
+  mode,
+  characterTheme,
   currentTeam,
   teams,
   soundEnabled,
@@ -79,7 +84,9 @@ export const HeaderNav = React.memo(function HeaderNav({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   useBodyScrollLock(isMobileMenuOpen || showResetConfirm);
 
-  const gameTitle = THEME_UI[theme].gameTitle.toUpperCase();
+  const effectiveMode: MarioMode = mode ?? (theme === 'classic' ? 'classic' : 'blast');
+  const gameTitle = mode ? 'SUPER MARIO BLAST' : THEME_UI[theme].gameTitle.toUpperCase();
+  const themeConfig = characterTheme ? getCharacterTheme(characterTheme) : null;
 
   return (
     <header className="relative z-40 bg-slate-900 border-b border-white/15 px-2 sm:px-3 lg:px-4 py-1.5 shadow-xl shrink-0 w-full">
@@ -89,18 +96,40 @@ export const HeaderNav = React.memo(function HeaderNav({
           <h1 className="font-mario text-sm sm:text-base lg:text-lg text-yellow-300 drop-shadow truncate min-w-0">
             {gameTitle}
           </h1>
-          {theme !== 'classic' && (
-            <span
-              className={`hidden xl:inline-block text-[0.625rem] font-black uppercase px-2 py-0.5 rounded-full border shadow-sm shrink-0 ${
-                theme === 'summer'
-                  ? 'bg-amber-400 text-slate-950 border-amber-300'
-                  : theme === 'halloween'
-                  ? 'bg-orange-500/30 text-orange-300 border-orange-400/50'
-                  : 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
-              }`}
-            >
-              {THEME_UI[theme].short}
-            </span>
+          {mode ? (
+            <>
+              <span
+                className={`hidden md:inline-block text-[0.625rem] font-black uppercase px-2 py-0.5 rounded-full border shadow-sm shrink-0 ${
+                  effectiveMode === 'classic'
+                    ? 'bg-rose-500/25 text-rose-200 border-rose-400/50'
+                    : 'bg-amber-400 text-slate-950 border-amber-300'
+                }`}
+              >
+                {effectiveMode === 'classic' ? 'Classic' : 'Blast'}
+              </span>
+              {themeConfig && characterTheme !== 'default' && (
+                <span
+                  className={`hidden xl:inline-flex items-center gap-1 text-[0.625rem] font-black uppercase px-2 py-0.5 rounded-full border shadow-sm shrink-0 ${themeConfig.badgeClass}`}
+                >
+                  <span>{themeConfig.emoji}</span>
+                  <span>{themeConfig.shortLabel}</span>
+                </span>
+              )}
+            </>
+          ) : (
+            theme !== 'classic' && (
+              <span
+                className={`hidden xl:inline-block text-[0.625rem] font-black uppercase px-2 py-0.5 rounded-full border shadow-sm shrink-0 ${
+                  theme === 'summer'
+                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                    : theme === 'halloween'
+                    ? 'bg-orange-500/30 text-orange-300 border-orange-400/50'
+                    : 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
+                }`}
+              >
+                {THEME_UI[theme].short}
+              </span>
+            )
           )}
           <button
             onClick={() => {

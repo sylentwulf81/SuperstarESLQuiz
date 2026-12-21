@@ -9,6 +9,10 @@ export type CharacterId =
   | 'toad';
 export type GameTheme = 'christmas' | 'summer' | 'classic' | 'halloween';
 
+export type MarioMode = 'blast' | 'classic';
+export type CharacterThemeId = 'default' | 'summer' | 'winter' | 'halloween';
+export const UNIFIED_MARIO_DECK_THEME: GameTheme = 'classic';
+
 export interface CharacterInfo {
   id: CharacterId;
   name: string;

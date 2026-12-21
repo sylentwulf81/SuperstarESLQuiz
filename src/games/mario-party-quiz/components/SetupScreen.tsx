@@ -1,10 +1,11 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  Users, Play, Sun, Snowflake, Shuffle,
-  BookOpen, ArrowLeft, Settings2, Star, Calculator, Sparkles, Eye, Check
+  Users, Play, Shuffle,
+  BookOpen, ArrowLeft, Settings2, Star, Calculator, Sparkles, Eye, Check, Zap
 } from 'lucide-react';
-import { CharacterId, CharacterInfo, Team, GameTheme } from '@/shared/types';
+import { CharacterId, CharacterInfo, CharacterThemeId, GameTheme, MarioMode, Team } from '@/shared/types';
+import { getCharacterArtUrl, getCharacterTheme } from '@/shared/characterThemes';
 import { THEME_UI } from '@/shared/themeMeta';
 import { CHARACTERS, CHARACTER_LIST } from '@/games/mario-party-quiz/data/characters';
 import { sounds } from '@/shared/utils/sound';
@@ -15,10 +16,14 @@ import { shuffleArray } from '@/shared/utils/shuffle';
 
 interface SetupScreenProps {
   theme: GameTheme;
+  mode?: MarioMode;
+  characterTheme?: CharacterThemeId;
+  deckName?: string;
   lessonGoal?: string;
   onStartGame: (teams: Team[], startingCoins: number) => void;
   onOpenRules: () => void;
   onOpenStudio: () => void;
+  onBackToConfigure?: () => void;
   onBackToLauncher?: () => void;
   /** Questions in the loaded deck; the board never has more blocks than this. */
   deckLength?: number;
@@ -44,16 +49,23 @@ const readStoredAvatar = (charId: CharacterId) => {
  */
 export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function SetupScreen({
   theme,
+  mode,
+  characterTheme,
+  deckName,
   lessonGoal,
   onStartGame,
   onOpenRules,
   onOpenStudio,
+  onBackToConfigure,
   onBackToLauncher,
   deckLength,
   isShuffleEnabled,
   hasPreparedShuffle = false,
   onClearPreparedShuffle,
 }) {
+  const effectiveMode: MarioMode = mode ?? (theme === 'classic' ? 'classic' : 'blast');
+  const effectiveCharTheme: CharacterThemeId = characterTheme ?? 'default';
+  const themeConfig = getCharacterTheme(effectiveCharTheme);
   const [teamCount, setTeamCount] = useState<number>(4);
   const [shuffledChars, setShuffledChars] = useState<CharacterInfo[]>(() => shuffleArray(CHARACTER_LIST));
   // slotAssignments: slotIdx (0..7) -> teamNum (1..teamCount) or null
@@ -201,54 +213,71 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
           {/* Header Bar */}
           <div className="shrink-0 bg-slate-800/90 px-3.5 py-2 sm:px-5 sm:py-2.5 text-white border-b border-white/15">
             <div className="flex items-center justify-between gap-2.5 flex-wrap">
-              {/* Left: Activity library button + Title + Badges */}
+              {/* Left: Back button + Title + Mode/Theme Badges */}
               <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                {onBackToLauncher && (
+                {(onBackToConfigure || onBackToLauncher) && (
                   <button
                     type="button"
                     onClick={() => {
                       sounds.playClick();
-                      onBackToLauncher();
+                      if (onBackToConfigure) onBackToConfigure();
+                      else if (onBackToLauncher) onBackToLauncher();
                     }}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-slate-200 hover:text-white border border-white/20 text-xs font-bold transition-all shadow-md cursor-pointer group whitespace-nowrap shrink-0"
-                    title="Return to the activity library"
+                    title={onBackToConfigure ? 'Change mode or holiday character theme' : 'Return to the activity library'}
                   >
                     <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform text-amber-300" />
-                    <span>Activity Library</span>
+                    <span>{onBackToConfigure ? 'Mode & Theme' : 'Activity Library'}</span>
                   </button>
                 )}
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h1 className="font-mario text-lg sm:text-2xl text-white text-shadow-mario tracking-wider truncate">
-                      {THEME_UI[theme].gameTitle.toUpperCase()}
+                      SUPER MARIO BLAST
                     </h1>
-                    <div className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.625rem] sm:text-xs font-black uppercase border ${THEME_UI[theme].badgeClass}`}>
-                      {theme === 'summer' ? (
+                    {onBackToConfigure && (
+                      <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-black uppercase tracking-wider bg-slate-900/80 text-slate-300 border border-white/15">
+                        Step 2 of 2
+                      </span>
+                    )}
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.625rem] sm:text-xs font-black uppercase border ${
+                        effectiveMode === 'classic'
+                          ? 'bg-rose-400/20 text-rose-200 border-rose-400/50'
+                          : 'bg-amber-400/20 text-amber-200 border-amber-400/50'
+                      }`}
+                    >
+                      {effectiveMode === 'classic' ? (
                         <>
-                          <Sun className="w-3 h-3 fill-current" />
-                          <span>Summer Edition (60 ESL)</span>
-                        </>
-                      ) : theme === 'classic' ? (
-                        <>
-                          <Star className="w-3 h-3 fill-current" />
-                          <span>Classic Edition</span>
-                        </>
-                      ) : theme === 'halloween' ? (
-                        <>
-                          <span className="text-xs">🎃</span>
-                          <span>Halloween Edition (60 Spooky ESL)</span>
+                          <Zap className="w-3 h-3 fill-current" />
+                          <span>Classic · Live Race</span>
                         </>
                       ) : (
                         <>
-                          <Snowflake className="w-3 h-3" />
-                          <span>Winter Edition (60 Holiday)</span>
+                          <Star className="w-3 h-3 fill-current" />
+                          <span>Blast · Turn-Based</span>
                         </>
                       )}
-                    </div>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!onBackToConfigure) return;
+                        sounds.playClick();
+                        onBackToConfigure();
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.625rem] sm:text-xs font-black uppercase border transition-transform ${themeConfig.badgeClass} ${
+                        onBackToConfigure ? 'cursor-pointer hover:scale-105' : 'cursor-default'
+                      }`}
+                      title={onBackToConfigure ? 'Change holiday character theme' : undefined}
+                    >
+                      <span>{themeConfig.emoji}</span>
+                      <span>{themeConfig.shortLabel}</span>
+                    </button>
                   </div>
-                  {theme === 'classic' && lessonGoal && (
-                    <p className="text-[0.6875rem] sm:text-xs font-bold text-rose-100/90 truncate max-w-md sm:max-w-xl">
-                      {lessonGoal}
+                  {lessonGoal && lessonGoal.trim() && (
+                    <p className="text-[0.6875rem] sm:text-xs font-bold text-indigo-100/90 truncate max-w-md sm:max-w-xl">
+                      {lessonGoal.trim()}
                     </p>
                   )}
                 </div>
@@ -276,7 +305,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                     onOpenStudio();
                   }}
                   className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-yellow-300 font-bold text-xs shadow-md flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer hover:scale-102 active:scale-97 border border-yellow-400/40"
-                  title={`Edit this ${THEME_UI[theme].deckLabel} question deck`}
+                  title="Open Question Studio to manage or switch decks"
                 >
                   <Settings2 className="w-3.5 h-3.5 text-yellow-300" />
                   <span>STUDIO</span>
@@ -481,18 +510,19 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
               >
                 <Play className={`w-4 h-4 sm:w-5 sm:h-5 ${isStartReady ? 'fill-current text-white' : 'text-slate-500'}`} />
                 {isStartReady
-                  ? `START ${THEME_UI[theme].startParty} PARTY! (${teamCount} TEAMS)`
+                  ? `START ${effectiveMode === 'classic' ? 'CLASSIC' : 'BLAST'}! (${teamCount} TEAMS)`
                   : 'CHOOSE TEAMS TO START'}
               </button>
 
               <div className="flex items-center justify-center flex-wrap gap-1.5 text-[0.5938rem] sm:text-[0.6875rem] text-amber-300/80 font-medium text-center">
                 <Shuffle className="w-3 h-3 text-amber-400 shrink-0" />
                 <span>
+                  {deckName ? `${deckName} · ` : ''}
                   {effectiveShuffleEnabled && hasPreparedShuffle
                     ? `${questionCount} questions ready (shuffled to match exported PDF)`
-                    : theme === 'classic'
-                    ? `${questionCount} questions configured (${effectiveShuffleEnabled ? 'shuffled' : 'in order'}). Any team can answer!`
-                    : `All ${questionCount} question & mystery card locations ready (${effectiveShuffleEnabled ? 'randomized' : 'in order'})!`}
+                    : effectiveMode === 'classic'
+                    ? `${questionCount} questions (${effectiveShuffleEnabled ? 'shuffled' : 'in order'}) · Any team can answer!`
+                    : `${questionCount} questions (${effectiveShuffleEnabled ? 'shuffled' : 'in order'})`}
                 </span>
                 {effectiveShuffleEnabled && hasPreparedShuffle && onClearPreparedShuffle && (
                   <button
@@ -539,22 +569,25 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                 </span>
               </div>
 
-              {celebrationChar.char.teamArtUrl ? (
-                <img
-                  src={celebrationChar.char.teamArtUrl}
-                  alt={celebrationChar.char.name}
-                  className="mt-8 w-full aspect-[4/3] object-cover rounded-2xl border-4 border-white shadow-2xl ring-4 ring-yellow-300"
-                />
-              ) : (
-                <div className="mt-6 relative">
-                  <div className="absolute inset-0 rounded-full bg-white/20 blur-xl scale-125" />
-                  <TeamAvatar
-                    characterId={celebrationChar.char.id}
-                    size="xl"
-                    className="w-28 h-28 sm:w-36 sm:h-36 shadow-2xl ring-4 ring-yellow-300 border-4 border-white"
+              {(() => {
+                const revealArtUrl = getCharacterArtUrl(celebrationChar.char.id, effectiveCharTheme);
+                return revealArtUrl ? (
+                  <img
+                    src={revealArtUrl}
+                    alt={celebrationChar.char.name}
+                    className="mt-8 w-56 h-56 sm:w-64 sm:h-64 aspect-square object-cover rounded-2xl border-4 border-white shadow-2xl ring-4 ring-yellow-300"
                   />
-                </div>
-              )}
+                ) : (
+                  <div className="mt-6 relative">
+                    <div className="absolute inset-0 rounded-full bg-white/20 blur-xl scale-125" />
+                    <TeamAvatar
+                      characterId={celebrationChar.char.id}
+                      size="xl"
+                      className="w-28 h-28 sm:w-36 sm:h-36 shadow-2xl ring-4 ring-yellow-300 border-4 border-white"
+                    />
+                  </div>
+                );
+              })()}
 
               <motion.h2
                 initial={{ scale: 0.8 }}

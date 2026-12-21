@@ -1,5 +1,6 @@
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
-import { RewardCardType } from '@/shared/types';
+import { getAllCharacterThemeArtUrls } from '@/shared/characterThemes';
+import { CharacterThemeId, RewardCardType } from '@/shared/types';
 
 const ART = {
   coin1: '/assets/effects/reveal_mariocoin_1.jpg',
@@ -73,9 +74,10 @@ const ALL_REVEAL_URLS: readonly string[] = [
 const preloadedArt = new Map<string, HTMLImageElement>();
 
 /** Decode card art and team avatars once so flips do not wait on the network. */
-export function preloadRevealArt() {
+export function preloadRevealArt(characterTheme: CharacterThemeId = 'default') {
   if (typeof window === 'undefined') return;
-  for (const src of ALL_REVEAL_URLS) {
+  const urls = [...ALL_REVEAL_URLS, ...getAllCharacterThemeArtUrls(characterTheme)];
+  for (const src of urls) {
     if (preloadedArt.has(src)) continue;
     const img = new Image();
     img.decoding = 'async';
