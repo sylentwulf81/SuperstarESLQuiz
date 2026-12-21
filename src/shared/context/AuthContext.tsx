@@ -10,15 +10,17 @@ import {
 import {
   type SavedQuestionSet,
   type CloudQuestionBank,
+  DRIVE_TOKEN_STORAGE_KEY,
   deleteQuestionBankFromDrive,
   getDriveFolderUrl,
   hasValidDriveToken,
   listQuestionBanksFromDrive,
   loadQuestionsFromDrive,
   onDriveAuthExpired,
+  preloadGisScript,
+  requestDriveTokenInteractive,
   saveQuestionBankToDrive,
   saveQuestionsToDrive,
-  trySilentDriveTokenRefresh,
 } from '@/shared/utils/googleDrive';
 import { Question, GameTheme } from '@/shared/types';
 
@@ -86,27 +88,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      preloadGisScript();
       setDriveFolderUrl(getDriveFolderUrl(currentUser.uid));
-      if (hasValidDriveToken(currentUser.email)) {
-        setDriveConnected(true);
-      } else {
-        setDriveConnected(false);
-        void trySilentDriveTokenRefresh(currentUser.email).then((token) => {
-          if (userRef.current?.uid === currentUser.uid && token) {
-            setDriveConnected(true);
-            setDriveFolderUrl(getDriveFolderUrl(currentUser.uid));
-          }
-        });
-      }
+      setDriveConnected(hasValidDriveToken(currentUser.email));
     });
 
     const unsubDriveExpired = onDriveAuthExpired(() => {
       setDriveConnected(false);
     });
 
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== DRIVE_TOKEN_STORAGE_KEY) return;
+      const current = userRef.current;
+      if (!current || current.isAnonymous) {
+        setDriveConnected(false);
+        return;
+      }
+      setDriveConnected(hasValidDriveToken(current.email));
+      setDriveFolderUrl(getDriveFolderUrl(current.uid));
+    };
+    window.addEventListener('storage', handleStorage);
+
     return () => {
       unsubAuth();
       unsubDriveExpired();
+      window.removeEventListener('storage', handleStorage);
     };
   }, []);
 
@@ -132,6 +138,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleReconnectDrive = useCallback(async (): Promise<boolean> => {
     try {
       setSyncStatus('syncing');
+      const current = userRef.current;
+      if (current && !current.isAnonymous) {
+        const token = await requestDriveTokenInteractive(current.email);
+        if (token) {
+          setDriveConnected(true);
+          setDriveFolderUrl(getDriveFolderUrl(current.uid));
+          setSyncStatus('synced');
+          return true;
+        }
+      }
       const signedInUser = await loginWithGoogle();
       const target = signedInUser || userRef.current;
       const connected = Boolean(target && !target.isAnonymous && hasValidDriveToken(target.email));

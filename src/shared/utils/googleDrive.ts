@@ -31,7 +31,7 @@ export const SUPERSTAR_FOLDER_NAME = 'SuperstarESL';
 const LEGACY_SUPERSTAR_FOLDER_NAME = 'Superstar ESL';
 export const ACTIVE_BOARDS_FOLDER_NAME = 'Active Boards';
 
-const DRIVE_TOKEN_SESSION_KEY = 'superstar_gdrive_token_v1';
+export const DRIVE_TOKEN_STORAGE_KEY = 'superstar_gdrive_token_v1';
 const ROOT_FOLDER_STORAGE_PREFIX = 'superstar_gdrive_folder_v2_';
 const ACTIVE_FOLDER_STORAGE_PREFIX = 'superstar_gdrive_active_folder_v1_';
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
@@ -39,6 +39,7 @@ const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
 const DRIVE_TIMEOUT_MS = 15_000;
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const GIS_TIMEOUT_MS = 4_000;
+const INTERACTIVE_GIS_TIMEOUT_MS = 15_000;
 
 interface StoredDriveToken {
   accessToken: string;
@@ -82,7 +83,12 @@ export function resetDriveStateForTests(): void {
   authExpiredListeners.clear();
   gisLoadPromise = null;
   try {
-    sessionStorage.removeItem(DRIVE_TOKEN_SESSION_KEY);
+    localStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    sessionStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
   } catch {
     // ignore
   }
@@ -92,27 +98,71 @@ function readStoredToken(): StoredDriveToken | null {
   if (memoryToken && Date.now() < memoryToken.expiresAt) {
     return memoryToken;
   }
+
+  let raw: string | null = null;
+  let migratedFromSession = false;
+
   try {
-    const raw = sessionStorage.getItem(DRIVE_TOKEN_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredDriveToken>;
-    if (
-      parsed &&
-      typeof parsed.accessToken === 'string' &&
-      parsed.accessToken.length > 0 &&
-      typeof parsed.expiresAt === 'number' &&
-      Date.now() < parsed.expiresAt
-    ) {
-      memoryToken = {
-        accessToken: parsed.accessToken,
-        email: typeof parsed.email === 'string' ? parsed.email : undefined,
-        expiresAt: parsed.expiresAt,
-      };
-      return memoryToken;
-    }
+    raw = localStorage.getItem(DRIVE_TOKEN_STORAGE_KEY);
   } catch {
     // ignore
   }
+
+  if (!raw) {
+    try {
+      raw = sessionStorage.getItem(DRIVE_TOKEN_STORAGE_KEY);
+      if (raw) migratedFromSession = true;
+    } catch {
+      // ignore
+    }
+  }
+
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<StoredDriveToken>;
+      if (
+        parsed &&
+        typeof parsed.accessToken === 'string' &&
+        parsed.accessToken.length > 0 &&
+        typeof parsed.expiresAt === 'number' &&
+        Date.now() < parsed.expiresAt
+      ) {
+        memoryToken = {
+          accessToken: parsed.accessToken,
+          email: typeof parsed.email === 'string' ? parsed.email : undefined,
+          expiresAt: parsed.expiresAt,
+        };
+        if (migratedFromSession) {
+          try {
+            localStorage.setItem(DRIVE_TOKEN_STORAGE_KEY, JSON.stringify(memoryToken));
+          } catch {
+            // ignore
+          }
+          try {
+            sessionStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+        }
+        return memoryToken;
+      }
+    } catch {
+      // ignore corrupt entry
+    }
+
+    // Expired or invalid token: clean up both stores
+    try {
+      localStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    try {
+      sessionStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
   memoryToken = null;
   return null;
 }
@@ -120,11 +170,11 @@ function readStoredToken(): StoredDriveToken | null {
 export function setDriveAccessToken(
   token: string,
   email?: string | null,
-  expiresInSeconds = 3000
+  expiresInSeconds = 3600
 ): void {
   if (!token) return;
-  // Leave a small buffer before the 1-hour OAuth expiry
-  const ttlMs = Math.max(60_000, Math.min(expiresInSeconds * 1000, 50 * 60 * 1000));
+  // Leave a 3-minute buffer before the 1-hour OAuth expiry (capped at 55 min)
+  const ttlMs = Math.max(60_000, Math.min(Math.max(60, expiresInSeconds - 180) * 1000, 55 * 60 * 1000));
   const record: StoredDriveToken = {
     accessToken: token,
     email: email || undefined,
@@ -132,7 +182,12 @@ export function setDriveAccessToken(
   };
   memoryToken = record;
   try {
-    sessionStorage.setItem(DRIVE_TOKEN_SESSION_KEY, JSON.stringify(record));
+    localStorage.setItem(DRIVE_TOKEN_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // ignore
+  }
+  try {
+    sessionStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
   } catch {
     // ignore
   }
@@ -146,7 +201,12 @@ export function clearDriveAccessToken(): void {
   activeBoardsFolderPromises.clear();
   fileIdCache.clear();
   try {
-    sessionStorage.removeItem(DRIVE_TOKEN_SESSION_KEY);
+    localStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    sessionStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
   } catch {
     // ignore
   }
@@ -218,39 +278,36 @@ function loadGisScript(): Promise<boolean> {
   return gisLoadPromise;
 }
 
-export async function trySilentDriveTokenRefresh(email?: string | null): Promise<string | null> {
-  const existing = readStoredToken();
-  if (existing && (!email || !existing.email || existing.email.toLowerCase() === email.toLowerCase())) {
-    return existing.accessToken;
-  }
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return null;
-  }
+type GisOAuth2 = {
+  initTokenClient: (config: {
+    client_id: string;
+    scope: string;
+    callback: (resp: { access_token?: string; expires_in?: number; error?: string }) => void;
+    error_callback?: () => void;
+  }) => { requestAccessToken: (opts?: { prompt?: string; hint?: string }) => void };
+};
 
-  const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId;
-  if (!clientId) return null;
-
-  const loaded = await loadGisScript();
-  if (!loaded) return null;
-
+function getGisOAuth2(): GisOAuth2 | null {
+  if (typeof window === 'undefined') return null;
   const win = window as unknown as {
-    google?: {
-      accounts?: {
-        oauth2?: {
-          initTokenClient: (config: {
-            client_id: string;
-            scope: string;
-            callback: (resp: { access_token?: string; expires_in?: number; error?: string }) => void;
-            error_callback?: () => void;
-          }) => { requestAccessToken: (opts?: { prompt?: string; hint?: string }) => void };
-        };
-      };
-    };
+    google?: { accounts?: { oauth2?: GisOAuth2 } };
   };
+  return win.google?.accounts?.oauth2 ?? null;
+}
 
-  const oauth2 = win.google?.accounts?.oauth2;
-  if (!oauth2) return null;
+export function preloadGisScript(): void {
+  if (typeof window === 'undefined') return;
+  const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId;
+  if (!clientId) return;
+  void loadGisScript();
+}
 
+function requestTokenWithGis(
+  oauth2: GisOAuth2,
+  clientId: string,
+  email: string | null | undefined,
+  timeoutMs: number
+): Promise<string | null> {
   return new Promise<string | null>((resolve) => {
     let settled = false;
     const finish = (token: string | null) => {
@@ -259,7 +316,7 @@ export async function trySilentDriveTokenRefresh(email?: string | null): Promise
       clearTimeout(timer);
       resolve(token);
     };
-    const timer = setTimeout(() => finish(null), GIS_TIMEOUT_MS);
+    const timer = setTimeout(() => finish(null), timeoutMs);
 
     try {
       const client = oauth2.initTokenClient({
@@ -280,6 +337,54 @@ export async function trySilentDriveTokenRefresh(email?: string | null): Promise
       finish(null);
     }
   });
+}
+
+export async function trySilentDriveTokenRefresh(email?: string | null): Promise<string | null> {
+  const existing = readStoredToken();
+  if (existing && (!email || !existing.email || existing.email.toLowerCase() === email.toLowerCase())) {
+    return existing.accessToken;
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
+  }
+
+  const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId;
+  if (!clientId) return null;
+
+  const loaded = await loadGisScript();
+  if (!loaded) return null;
+
+  const oauth2 = getGisOAuth2();
+  if (!oauth2) return null;
+
+  return requestTokenWithGis(oauth2, clientId, email, GIS_TIMEOUT_MS);
+}
+
+/**
+ * Interactive 1-click Drive token renewal meant to run directly from a user gesture.
+ * Uses the already-loaded GIS client synchronously when available so browsers don't block the popup.
+ */
+export async function requestDriveTokenInteractive(email?: string | null): Promise<string | null> {
+  const existing = readStoredToken();
+  if (existing && (!email || !existing.email || existing.email.toLowerCase() === email.toLowerCase())) {
+    return existing.accessToken;
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
+  }
+
+  const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId;
+  if (!clientId) return null;
+
+  let oauth2 = getGisOAuth2();
+  if (!oauth2) {
+    const loaded = await loadGisScript();
+    if (!loaded) return null;
+    oauth2 = getGisOAuth2();
+  }
+  if (!oauth2) return null;
+
+  return requestTokenWithGis(oauth2, clientId, email, INTERACTIVE_GIS_TIMEOUT_MS);
 }
 
 async function resolveDriveToken(email?: string | null): Promise<string | null> {

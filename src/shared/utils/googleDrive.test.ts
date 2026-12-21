@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OpenTriviaQuestion } from '@/shared/types';
 import {
   ACTIVE_BOARDS_FOLDER_NAME,
+  DRIVE_TOKEN_STORAGE_KEY,
   SUPERSTAR_FOLDER_NAME,
+  clearDriveAccessToken,
   deleteQuestionBankFromDrive,
   getDriveFolderUrl,
+  hasValidDriveToken,
   listQuestionBanksFromDrive,
   loadQuestionsFromDrive,
   resetDriveStateForTests,
@@ -357,5 +360,46 @@ describe('googleDrive storage client', () => {
     );
     expect(offline.saved).toBeNull();
     expect(offline.error).toContain('offline');
+  });
+
+  it('persists tokens in localStorage, migrates legacy sessionStorage tokens, rejects expired ones, and clears both stores', () => {
+    setDriveAccessToken('tok_ls', 'teacher@example.com', 3600);
+    expect(localStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)).toBeTruthy();
+    expect(sessionStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)).toBeNull();
+
+    // Simulate a fresh tab by preserving localStorage while clearing memoryToken
+    const savedRaw = localStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)!;
+    resetDriveStateForTests();
+    localStorage.setItem(DRIVE_TOKEN_STORAGE_KEY, savedRaw);
+    expect(hasValidDriveToken('teacher@example.com')).toBe(true);
+    expect(hasValidDriveToken('other@example.com')).toBe(false);
+
+    // Migrate legacy sessionStorage token to localStorage on read
+    resetDriveStateForTests();
+    const legacyRecord = JSON.stringify({
+      accessToken: 'tok_legacy',
+      email: 'teacher@example.com',
+      expiresAt: Date.now() + 60_000,
+    });
+    sessionStorage.setItem(DRIVE_TOKEN_STORAGE_KEY, legacyRecord);
+    expect(hasValidDriveToken('teacher@example.com')).toBe(true);
+    expect(localStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)).toBeTruthy();
+    expect(sessionStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)).toBeNull();
+
+    // clearDriveAccessToken wipes both stores
+    sessionStorage.setItem(DRIVE_TOKEN_STORAGE_KEY, legacyRecord);
+    clearDriveAccessToken();
+    expect(localStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)).toBeNull();
+
+    // Expired token in localStorage is rejected and removed
+    const expiredRecord = JSON.stringify({
+      accessToken: 'tok_expired',
+      email: 'teacher@example.com',
+      expiresAt: Date.now() - 1000,
+    });
+    localStorage.setItem(DRIVE_TOKEN_STORAGE_KEY, expiredRecord);
+    expect(hasValidDriveToken('teacher@example.com')).toBe(false);
+    expect(localStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)).toBeNull();
   });
 });
