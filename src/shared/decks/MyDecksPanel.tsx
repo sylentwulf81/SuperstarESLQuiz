@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
+  ArrowDownUp,
   ArrowRightLeft,
+  Check,
   ChevronDown,
   ChevronRight,
   CloudDownload,
@@ -12,7 +14,6 @@ import {
   FolderPlus,
   Layers,
   Map as MapIcon,
-  MoreHorizontal,
   Pencil,
   Play,
   Plus,
@@ -26,6 +27,7 @@ import { STARTER_QUESTION_BANKS, QuestionBank } from '@/games/mario-blast-classi
 import { countTrailingDefaultFiller, isAutoShuffleEnabled, makeBlankQuestion } from '@/games/mario-party-quiz/createBlocks';
 import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
 import { MarkedPrompt } from '@/shared/components/MarkedPrompt';
+import { hasValidDriveToken, pickAndReadDriveJsonFile } from '@/shared/utils/googleDrive';
 import { sounds } from '@/shared/utils/sound';
 import {
   adaptQuestionsToBlocks,
@@ -33,6 +35,7 @@ import {
   getDeckFormat,
   getFormatForTheme,
   makeBlankStateQuestions,
+  parseImportedDeckJson,
 } from './deckFormat';
 import {
   Deck,
@@ -43,6 +46,7 @@ import {
   loadStoredFolders,
   mergeDecksByUpdatedAt,
   newDeckId,
+  parseUpdatedAt,
   persistDeck,
   saveStoredFolders,
   waitForPendingSaves,
@@ -61,7 +65,7 @@ interface MyDecksPanelProps {
   onCategoryChange: (category: DeckFormat) => void;
   /** Active deck ID for the other category (non-host). */
   otherActiveBankId?: string;
-  /** Hide the category switcher tabs when the user already picked a game container card. */
+  /** Hide the category switcher tabs when explicitly requested. */
   hideCategoryTabs?: boolean;
   /** Set a deck as active for the other category without touching the host board. */
   onLoadOtherCategory?: (deck: QuestionBank, targetFormat: DeckFormat) => void;
@@ -79,7 +83,7 @@ interface MyDecksPanelProps {
   showStarterExamples?: boolean;
   /** Make this deck the game's deck. */
   onLoad: (deck: QuestionBank) => void;
-  /** Play the currently loaded deck immediately (closes Studio). */
+  /** Launch or return directly to the appropriate game launcher with the active deck. */
   onPlay?: () => void;
   /** Make this deck the game's deck and open it in the Question Editor. */
   onEdit: (deck: Deck) => void;
@@ -88,15 +92,53 @@ interface MyDecksPanelProps {
 }
 
 type Armed = { id: string; mode: 'load' | 'edit' | 'delete' | 'trim' } | null;
+type DeckSortMode = 'recent' | 'name' | 'questions';
 
+const DECK_SORT_STORAGE_KEY = 'superstar_deck_sort_v1';
 const DECK_DRAG_TYPE = 'application/x-superstar-deck';
-const DECK_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(16.5rem,1fr))] gap-3';
+const DECK_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(16.75rem,20.5rem))] gap-3';
 const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
   { value: 'open_trivia', label: 'Open answer' },
   { value: 'multiple_choice', label: 'Multiple choice' },
   { value: 'true_false', label: 'True or false' },
   { value: 'unscramble', label: 'Unscramble' },
 ];
+
+function loadSavedSortMode(): DeckSortMode {
+  try {
+    const raw = localStorage.getItem(DECK_SORT_STORAGE_KEY);
+    if (raw === 'recent' || raw === 'name' || raw === 'questions') return raw;
+  } catch {
+    // ignore
+  }
+  return 'recent';
+}
+
+function countFilledQuestions(questions: Question[]): number {
+  return questions.filter(
+    q => q.type === 'mystery_card' || Boolean(q.title && q.title.trim().length > 0 && q.title !== 'Blank Question')
+  ).length;
+}
+
+function sortDecks(decks: Deck[], mode: DeckSortMode): Deck[] {
+  const copy = [...decks];
+  if (mode === 'name') {
+    copy.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    return copy;
+  }
+  if (mode === 'questions') {
+    copy.sort((a, b) => {
+      const diffFilled = countFilledQuestions(b.questions) - countFilledQuestions(a.questions);
+      if (diffFilled !== 0) return diffFilled;
+      const diffLen = b.questions.length - a.questions.length;
+      if (diffLen !== 0) return diffLen;
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    });
+    return copy;
+  }
+  copy.sort((a, b) => parseUpdatedAt(b.updatedAt) - parseUpdatedAt(a.updatedAt));
+  return copy;
+}
 
 export const MyDecksPanel = React.memo(function MyDecksPanel({
   activeBankId,
@@ -121,19 +163,50 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   const effectiveHostFormat: DeckFormat = hostFormat ?? (theme ? getFormatForTheme(theme) : 'blocks');
   const isHostCategory = activeCategory === effectiveHostFormat;
   const effectiveActiveBankId = isHostCategory ? activeBankId : otherActiveBankId;
-  const { isLoggedIn, driveConnected, loginWithGoogle, reconnectDrive, listQuestionBanks, saveQuestionBank, deleteQuestionBank } = useAuth();
+  // Outside a live mid-game board (i.e. in Standalone Studio or on a game's startup/setup screen),
+  // any category's deck can be loaded as ready-to-play and launched directly into its game launcher.
+  const canLaunchDirectly = Boolean(onPlay) && (isHostCategory || !isLiveGame);
+
+  const {
+    user,
+    isLoggedIn,
+    driveConnected,
+    loginWithGoogle,
+    reconnectDrive,
+    listQuestionBanks,
+    saveQuestionBank,
+    deleteQuestionBank,
+  } = useAuth();
+
   const [mine, setMine] = useState<Deck[]>(loadLocalDecks);
   const [loadingMine, setLoadingMine] = useState(false);
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState<Armed>(null);
   const [storedFolders, setStoredFolders] = useState<string[]>(loadStoredFolders);
-  const [selectedFolder, setSelectedFolder] = useState<string>('__all');
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
+  const [sortMode, setSortMode] = useState<DeckSortMode>(loadSavedSortMode);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'deck' | 'folder' | null>(null);
-  const [exportPdfDeck, setExportPdfDeck] = useState<{ questions: Question[]; name: string; goal: string; isBoardOrder: boolean; format: DeckFormat } | null>(null);
+  const [exportPdfDeck, setExportPdfDeck] = useState<{
+    questions: Question[];
+    name: string;
+    goal: string;
+    isBoardOrder: boolean;
+    format: DeckFormat;
+  } | null>(null);
   const [importingDrive, setImportingDrive] = useState(false);
 
   const cloudSave = isLoggedIn && driveConnected ? saveQuestionBank : undefined;
+
+  const handleChangeSortMode = (next: DeckSortMode) => {
+    sounds.playClick();
+    setSortMode(next);
+    try {
+      localStorage.setItem(DECK_SORT_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
 
   // Cloud + local (IndexedDB + localStorage) decks merged by newest updatedAt
   useEffect(() => {
@@ -195,8 +268,8 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   );
 
   const visibleMine = useMemo(
-    () => mine.filter(d => getDeckFormat(d) === activeCategory),
-    [mine, activeCategory]
+    () => sortDecks(mine.filter(d => getDeckFormat(d) === activeCategory), sortMode),
+    [mine, activeCategory, sortMode]
   );
 
   const visibleStarters = useMemo(
@@ -209,7 +282,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   const folders = useMemo(() => {
     const names = new Set<string>(storedFolders);
     for (const deck of visibleMine) if (deck.folder?.trim()) names.add(deck.folder.trim());
-    return [...names].sort((a, b) => a.localeCompare(b));
+    return [...names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
   }, [storedFolders, visibleMine]);
 
   const decksByFolder = useMemo(() => {
@@ -222,11 +295,15 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   }, [visibleMine]);
 
   // Save a deck and report the outcome; returns the saved deck or null
-  const saveDeck = async (deck: Deck, successMessage?: string): Promise<Deck | null> => {
+  const saveDeck = async (
+    deck: Deck,
+    successMessage?: string,
+    forceCloudSave?: typeof saveQuestionBank
+  ): Promise<Deck | null> => {
     setBusy(true);
     let result;
     try {
-      result = await persistDeck(deck, cloudSave);
+      result = await persistDeck(deck, forceCloudSave ?? cloudSave);
     } finally {
       setBusy(false);
     }
@@ -240,7 +317,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
       return null;
     }
     setMine(prev => [result.deck, ...prev.filter(d => d.id !== result.deck.id)]);
-    if (isLoggedIn && driveConnected && !result.savedToCloud) {
+    if ((forceCloudSave || (isLoggedIn && driveConnected)) && !result.savedToCloud) {
       toast.warning(`Saved “${deck.name}” on this computer only`, { description: result.cloudError });
     } else if (successMessage) {
       toast.success(successMessage);
@@ -300,6 +377,11 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     const next = storedFolders.filter(f => f !== folder);
     setStoredFolders(next);
     saveStoredFolders(next);
+    setCollapsedFolders(prev => {
+      const copy = new Set(prev);
+      copy.delete(folder);
+      return copy;
+    });
     for (const deck of decksByFolder.get(folder) || []) void handleMoveToFolder(deck.id, '');
     toast.info(`Folder “${folder}” removed; its decks are now unfiled`);
   };
@@ -375,54 +457,84 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     }
   };
 
-  const handleImportFromDrive = async () => {
+  const importDeckContent = async (content: string, fileName: string) => {
+    const parsed = parseImportedDeckJson(content, fileName, activeCategory);
+    if (parsed.ok === false) {
+      toast.error(parsed.error);
+      return;
+    }
+
+    if (parsed.folder) {
+      setCollapsedFolders(prev => {
+        if (!prev.has(parsed.folder!)) return prev;
+        const copy = new Set(prev);
+        copy.delete(parsed.folder!);
+        return copy;
+      });
+    }
+
+    const canSaveToDriveNow = hasValidDriveToken(user?.email) ? saveQuestionBank : undefined;
+    const saved = await saveDeck(
+      {
+        id: newDeckId(),
+        name: parsed.name,
+        lessonGoal: parsed.lessonGoal,
+        description: parsed.description,
+        folder: parsed.folder,
+        format: parsed.format,
+        questions: parsed.questions,
+        updatedAt: new Date().toISOString(),
+      },
+      parsed.format === 'us_states'
+        ? `Imported “${parsed.name}” from Google Drive (50 US states)`
+        : `Imported “${parsed.name}” from Google Drive (${parsed.questions.length} questions)`,
+      canSaveToDriveNow
+    );
+
+    if (saved && parsed.format !== activeCategory) {
+      onCategoryChange(parsed.format);
+    }
+  };
+
+  const handleImportFromDrivePicker = async () => {
     sounds.playClick();
     if (!isLoggedIn) {
       await loginWithGoogle();
-      return;
-    }
-    if (!driveConnected) {
+      if (!hasValidDriveToken()) return;
+    } else if (!driveConnected && !hasValidDriveToken(user?.email)) {
       const ok = await reconnectDrive();
       if (!ok) return;
     }
+
     setImportingDrive(true);
     try {
-      const localDecks = await loadAllLocalDecks();
-      const cloudDecks = await listQuestionBanks();
-      if (cloudDecks.length === 0) {
-        toast.info('No decks found in your Google Drive “SuperstarESL” folder');
+      let picked = await pickAndReadDriveJsonFile(user?.email);
+      if (picked.status === 'needs_auth') {
+        const ok = await reconnectDrive();
+        if (!ok) return;
+        picked = await pickAndReadDriveJsonFile(user?.email);
+      }
+
+      if (picked.status === 'cancelled' || picked.status === 'needs_auth') {
         return;
       }
-      const localById = new Map(localDecks.map(d => [d.id, d]));
-      const newlyImported = cloudDecks.filter(d => !localById.has(d.id));
-      const updatedFromCloud = cloudDecks.filter(d => {
-        const local = localById.get(d.id);
-        return local && Date.parse(d.updatedAt || '') > Date.parse(local.updatedAt || '');
-      });
 
-      const merged = mergeDecksByUpdatedAt(localDecks, cloudDecks);
-      setMine(merged);
-
-      for (const deck of [...newlyImported, ...updatedFromCloud]) {
-        await persistDeck(deck);
+      if (picked.status === 'error') {
+        toast.error('Could not import from Google Drive', {
+          description: picked.error,
+        });
+        return;
       }
 
-      if (newlyImported.length > 0 || updatedFromCloud.length > 0) {
-        const parts: string[] = [];
-        if (newlyImported.length > 0) parts.push(`${newlyImported.length} new`);
-        if (updatedFromCloud.length > 0) parts.push(`${updatedFromCloud.length} updated`);
-        toast.success(`Imported from Google Drive (${parts.join(', ')})`);
-      } else {
-        toast.info(`All ${cloudDecks.length} Google Drive decks are already up to date`);
-      }
+      await importDeckContent(picked.content, picked.fileName);
     } catch {
-      toast.error('Could not import decks from Google Drive');
+      toast.error('Could not import that file from Google Drive');
     } finally {
       setImportingDrive(false);
     }
   };
 
-  // Loading replaces the game's questions; ask first only when they aren't saved in a deck
+  // Loading replaces the host game's questions; ask first only when they aren't saved in a deck
   const confirmThen = (deck: QuestionBank, mode: 'load' | 'edit', run: () => void) => {
     if (activeIsMine || deck.id === activeBankId || (armed?.id === deck.id && armed.mode === mode)) {
       setArmed(null);
@@ -444,12 +556,15 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         busy={busy}
         isMine={isMine}
         isActive={deck.id === effectiveActiveBankId}
-        isHostCategory={isHostCategory}
+        useReadyLoadLabel={isHostCategory || !isLiveGame}
         targetActivityLabel={activeCategory === 'us_states' ? 'Invade the USA' : 'Super Quiz Adventure'}
         onLoad={() => {
           if (!isHostCategory) {
             sounds.playCorrect();
-            onLoadOtherCategory?.({ ...deck, format: deckFormat, questions: deck.questions.map(q => ({ ...q })) }, activeCategory);
+            onLoadOtherCategory?.(
+              { ...deck, format: deckFormat, questions: deck.questions.map(q => ({ ...q })) },
+              activeCategory
+            );
             return;
           }
           confirmThen(deck, 'load', () => {
@@ -458,10 +573,14 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
             toast.success(`“${deck.name}” is ready to play`);
           });
         }}
-        onPlay={onPlay ? () => {
-          sounds.playClick();
-          onPlay();
-        } : undefined}
+        onPlay={
+          canLaunchDirectly && onPlay
+            ? () => {
+                sounds.playClick();
+                onPlay();
+              }
+            : undefined
+        }
         onEdit={
           isMine
             ? () => {
@@ -500,37 +619,186 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     );
   };
 
-  const displayedMine = useMemo(() => {
-    if (selectedFolder === '__all') return visibleMine;
-    return decksByFolder.get(selectedFolder) || [];
-  }, [selectedFolder, visibleMine, decksByFolder]);
-
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      {/* Compact Unified Toolbar: Folder Filter Pills + Primary Actions */}
-      <div className="px-4 sm:px-5 py-2.5 bg-slate-950/50 border-b border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+      {/* Header Toolbar */}
+      <div className="px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div>
+          <h3 className="text-xl font-bold text-white">My Decks</h3>
+          <p className="text-sm text-slate-400">
+            {visibleMine.length} {visibleMine.length === 1 ? 'deck' : 'decks'}
+            {visibleMine.length > 0 && ' · drag a deck onto a folder to file it'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {
               sounds.playClick();
-              setSelectedFolder('__all');
+              setDialog('deck');
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-              selectedFolder === '__all'
-                ? 'bg-amber-500/20 text-amber-200 border-amber-400/70'
-                : 'bg-slate-900/70 text-slate-300 border-white/10 hover:text-white hover:bg-slate-800'
-            }`}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer shadow-sm"
           >
-            <span>All</span>
-            <span className="opacity-75">({visibleMine.length})</span>
+            <Plus className="w-4 h-4" />
+            New Question Set
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
+              setDialog('folder');
+            }}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-sm font-semibold border border-white/15 cursor-pointer"
+          >
+            <FolderPlus className="w-4 h-4 text-sky-300" />
+            New Folder
+          </button>
+          <button
+            type="button"
+            disabled={importingDrive || loadingMine}
+            onClick={() => void handleImportFromDrivePicker()}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 hover:text-white disabled:opacity-50 border border-white/15 text-sm font-semibold cursor-pointer"
+            title="Pick a JSON backup or shared question bank from Google Drive"
+          >
+            <CloudDownload className="w-4 h-4 text-emerald-300" />
+            {importingDrive ? 'Opening Drive…' : 'Import from Drive'}
+          </button>
+        </div>
+      </div>
 
+      {/* Category Switcher Tabs & Deck Sort Control */}
+      <div className="px-5 py-2.5 bg-slate-950/60 border-b border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        {!hideCategoryTabs ? (
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Deck categories">
+            <button
+              id="studio-category-blocks-tab"
+              role="tab"
+              type="button"
+              aria-selected={activeCategory === 'blocks'}
+              onClick={() => {
+                if (activeCategory !== 'blocks') {
+                  sounds.playClick();
+                  setArmed(null);
+                  onCategoryChange('blocks');
+                }
+              }}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
+                activeCategory === 'blocks'
+                  ? 'bg-amber-500/20 text-amber-200 border-amber-400/70 shadow-sm'
+                  : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white hover:bg-slate-800/80'
+              }`}
+            >
+              <Layers className="w-4 h-4" />
+              <span>Super Quiz Adventure</span>
+              <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-black/40 text-slate-300 font-normal">
+                {blocksCount}
+              </span>
+            </button>
+
+            <button
+              id="studio-category-states-tab"
+              role="tab"
+              type="button"
+              aria-selected={activeCategory === 'us_states'}
+              onClick={() => {
+                if (activeCategory !== 'us_states') {
+                  sounds.playClick();
+                  setArmed(null);
+                  onCategoryChange('us_states');
+                }
+              }}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
+                activeCategory === 'us_states'
+                  ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/70 shadow-sm'
+                  : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white hover:bg-slate-800/80'
+              }`}
+            >
+              <MapIcon className="w-4 h-4" />
+              <span>Invade the USA</span>
+              <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-black/40 text-slate-300 font-normal">
+                {statesCount}
+              </span>
+            </button>
+          </div>
+        ) : (
+          <div />
+        )}
+
+        {/* Deck Sort Order */}
+        <div className="flex items-center gap-1.5" role="group" aria-label="Sort decks">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400 mr-0.5">
+            <ArrowDownUp className="w-3.5 h-3.5" />
+            <span>Sort:</span>
+          </span>
+          {(
+            [
+              { id: 'recent', label: 'Recent' },
+              { id: 'name', label: 'A–Z' },
+              { id: 'questions', label: 'Questions' },
+            ] as const
+          ).map(option => {
+            const active = sortMode === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleChangeSortMode(option.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-indigo-600/35 text-indigo-100 border-indigo-400/70'
+                    : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
+        {!isLoggedIn && (
+          <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-800/60 border border-white/10 text-sm text-slate-300">
+            <span>Decks are saved in this browser. Sign in to back them up in your Google Drive.</span>
+            <button
+              type="button"
+              onClick={() => void loginWithGoogle()}
+              className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-semibold cursor-pointer"
+            >
+              Sign in
+            </button>
+          </div>
+        )}
+        {isLoggedIn && !driveConnected && (
+          <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-sm text-amber-100">
+            <span>Session expired. Sign in to sync decks in your “SuperstarESL” folder across devices.</span>
+            <button
+              type="button"
+              onClick={() => void reconnectDrive()}
+              className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-semibold cursor-pointer"
+            >
+              Sign in
+            </button>
+          </div>
+        )}
+        {isLoggedIn && driveConnected && loadingMine && (
+          <p className="text-sm text-slate-400">Loading your decks from Google Drive…</p>
+        )}
+
+        {/* Collapsible Folder Containers with Drag-and-Drop Filing */}
+        <div className="space-y-3">
           {[...folders, ''].map(folder => {
-            const count = (decksByFolder.get(folder) || []).length;
-            if (folder === '' && count === 0 && folders.length === 0) return null;
-            const isSelected = selectedFolder === folder;
-            const isDrop = dropTarget === folder;
+            const decks = decksByFolder.get(folder) || [];
+            // With no folders and no decks there is nothing to drop onto; once folders exist, Unfiled stays as a drop zone
+            if (folder === '' && decks.length === 0 && folders.length === 0) {
+              return (
+                <p key="__empty" className="text-sm text-slate-400">
+                  No decks yet. Click New Question Set to make one{showStarterExamples ? ', or copy an example below' : ''}.
+                </p>
+              );
+            }
+            const isCollapsed = collapsedFolders.has(folder);
             return (
               <div
                 key={folder || '__unfiled'}
@@ -549,193 +817,53 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
                   const deckId = e.dataTransfer.getData(DECK_DRAG_TYPE);
                   if (deckId) void handleMoveToFolder(deckId, folder);
                 }}
-                className={`group inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
-                  isDrop
-                    ? 'border-sky-400 bg-sky-900/60 text-white'
-                    : isSelected
-                    ? 'bg-amber-500/20 text-amber-200 border-amber-400/70'
-                    : 'bg-slate-900/70 text-slate-300 border-white/10 hover:text-white hover:bg-slate-800'
+                className={`rounded-2xl border p-3 transition-colors ${
+                  dropTarget === folder ? 'border-sky-400 bg-sky-950/40' : 'border-white/10 bg-slate-900/40'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    sounds.playClick();
-                    setSelectedFolder(folder);
-                  }}
-                  className="inline-flex items-center gap-1.5 cursor-pointer py-0.5 pr-1"
-                >
-                  <Folder className={`w-3.5 h-3.5 ${folder ? 'text-sky-300' : 'text-slate-500'}`} />
-                  <span>{folder || 'Unfiled'}</span>
-                  <span className="opacity-75">({count})</span>
-                </button>
-                {folder && (
+                <div className="flex items-center gap-2 px-1 pb-2.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      if (selectedFolder === folder) setSelectedFolder('__all');
-                      handleDeleteFolder(folder);
-                    }}
-                    className="p-0.5 rounded-full text-slate-500 hover:text-rose-300 hover:bg-white/10 cursor-pointer"
-                    title="Remove folder (its decks become unfiled)"
-                    aria-label={`Remove folder ${folder}`}
+                    onClick={() =>
+                      setCollapsedFolders(prev => {
+                        const next = new Set(prev);
+                        if (next.has(folder)) next.delete(folder);
+                        else next.add(folder);
+                        return next;
+                      })
+                    }
+                    className="flex items-center gap-1.5 text-sm font-semibold text-slate-200 hover:text-white cursor-pointer"
+                    aria-expanded={!isCollapsed}
                   >
-                    <X className="w-3 h-3" />
+                    {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    <Folder className={`w-4 h-4 ${folder ? 'text-sky-300' : 'text-slate-500'}`} />
+                    {folder || 'Unfiled'}
+                    <span className="text-xs font-normal text-slate-400">({decks.length})</span>
                   </button>
-                )}
+                  {folder && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFolder(folder)}
+                      className="ml-auto p-1 rounded-md text-slate-500 hover:text-rose-300 hover:bg-white/5 cursor-pointer"
+                      title="Remove folder (its decks become unfiled)"
+                      aria-label={`Remove folder ${folder}`}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                {!isCollapsed &&
+                  (decks.length > 0 ? (
+                    <div className={DECK_GRID}>{decks.map(deck => renderCard(deck, true))}</div>
+                  ) : (
+                    <p className="px-1 pb-1 text-sm text-slate-500">
+                      {folder ? 'Empty folder. Drag decks here.' : 'Drag decks here to take them out of a folder.'}
+                    </p>
+                  ))}
               </div>
             );
           })}
-
-          <button
-            type="button"
-            onClick={() => {
-              sounds.playClick();
-              setDialog('folder');
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white border border-dashed border-white/20 hover:border-white/40 cursor-pointer transition-colors"
-            title="Create a new folder"
-          >
-            <FolderPlus className="w-3.5 h-3.5" />
-            <span>Folder</span>
-          </button>
         </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              sounds.playClick();
-              setDialog('deck');
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold cursor-pointer shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            New Deck
-          </button>
-          <button
-            type="button"
-            disabled={importingDrive || loadingMine}
-            onClick={() => void handleImportFromDrive()}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-50 border border-white/10 text-xs sm:text-sm font-semibold cursor-pointer"
-            title="Import decks from your Google Drive"
-          >
-            <CloudDownload className="w-3.5 h-3.5" />
-            {importingDrive ? 'Importing…' : 'Import'}
-          </button>
-        </div>
-      </div>
-
-      {/* Category Switcher Tabs (hidden when opened inside a single game container card) */}
-      {!hideCategoryTabs && (
-      <div className="px-5 py-2 bg-slate-950/60 border-b border-white/10 flex flex-wrap items-center gap-2 shrink-0" role="tablist" aria-label="Deck categories">
-        <button
-          id="studio-category-blocks-tab"
-          role="tab"
-          type="button"
-          aria-selected={activeCategory === 'blocks'}
-          onClick={() => {
-            if (activeCategory !== 'blocks') {
-              sounds.playClick();
-              setArmed(null);
-              setSelectedFolder('__all');
-              onCategoryChange('blocks');
-            }
-          }}
-          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-            activeCategory === 'blocks'
-              ? 'bg-amber-500/20 text-amber-200 border-amber-400/70 shadow-sm'
-              : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white hover:bg-slate-800/80'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          <span>Super Quiz Adventure</span>
-          <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-black/40 text-slate-300 font-normal">
-            {blocksCount}
-          </span>
-        </button>
-
-        <button
-          id="studio-category-states-tab"
-          role="tab"
-          type="button"
-          aria-selected={activeCategory === 'us_states'}
-          onClick={() => {
-            if (activeCategory !== 'us_states') {
-              sounds.playClick();
-              setArmed(null);
-              setSelectedFolder('__all');
-              onCategoryChange('us_states');
-            }
-          }}
-          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-            activeCategory === 'us_states'
-              ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/70 shadow-sm'
-              : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white hover:bg-slate-800/80'
-          }`}
-        >
-          <MapIcon className="w-3.5 h-3.5" />
-          <span>Invade the USA</span>
-          <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-black/40 text-slate-300 font-normal">
-            {statesCount}
-          </span>
-        </button>
-      </div>
-      )}
-
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-5">
-        {!isLoggedIn && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-800/50 border border-white/10 text-xs text-slate-300">
-            <span>Saved in this browser. Sign in to back up decks to Google Drive.</span>
-            <button
-              type="button"
-              onClick={() => void loginWithGoogle()}
-              className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer"
-            >
-              Sign in
-            </button>
-          </div>
-        )}
-        {isLoggedIn && !driveConnected && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-100">
-            <span>Session expired. Sign in to sync your decks across devices.</span>
-            <button
-              type="button"
-              onClick={() => void reconnectDrive()}
-              className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold cursor-pointer"
-            >
-              Sign in
-            </button>
-          </div>
-        )}
-        {isLoggedIn && driveConnected && loadingMine && (
-          <p className="text-xs text-slate-400">Syncing decks from Google Drive…</p>
-        )}
-
-        {/* My Decks — single compact responsive grid */}
-        <section>
-          <div className="flex items-center justify-between mb-2.5">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              My Decks ({displayedMine.length})
-            </h4>
-            {folders.length > 0 && displayedMine.length > 0 && (
-              <span className="text-[0.6875rem] text-slate-500 hidden sm:inline">
-                Tip: drag a deck onto a folder pill above
-              </span>
-            )}
-          </div>
-          {displayedMine.length === 0 ? (
-            <p className="text-sm text-slate-400 py-4 px-4 rounded-2xl border border-dashed border-white/10 bg-slate-900/30">
-              {selectedFolder === '__all'
-                ? `No decks yet. Click New Deck to create one${showStarterExamples ? ', or load a starter deck below' : ''}.`
-                : 'No decks in this folder yet. Drag a deck onto this folder pill to move it here.'}
-            </p>
-          ) : (
-            <div className={DECK_GRID}>
-              {displayedMine.map(deck => renderCard(deck, true))}
-            </div>
-          )}
-        </section>
 
         {(showStarterExamples || builtInDeck) && (
           <section>
@@ -1023,7 +1151,8 @@ function NewFolderDialog({ onCancel, onCreate }: { onCancel: () => void; onCreat
   );
 }
 
-const ICON_BUTTON = 'p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10 cursor-pointer transition-colors disabled:opacity-60';
+const ICON_BUTTON =
+  'p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10 cursor-pointer transition-colors disabled:opacity-60';
 
 const DeckCard = React.memo(function DeckCard({
   deck,
@@ -1031,7 +1160,7 @@ const DeckCard = React.memo(function DeckCard({
   busy,
   isMine,
   isActive,
-  isHostCategory,
+  useReadyLoadLabel,
   targetActivityLabel,
   onLoad,
   onPlay,
@@ -1050,7 +1179,7 @@ const DeckCard = React.memo(function DeckCard({
   busy: boolean;
   isMine: boolean;
   isActive: boolean;
-  isHostCategory: boolean;
+  useReadyLoadLabel: boolean;
   targetActivityLabel: string;
   onLoad: () => void;
   onPlay?: () => void;
@@ -1065,187 +1194,90 @@ const DeckCard = React.memo(function DeckCard({
 }) {
   const isArmed = (mode: NonNullable<Armed>['mode']) => armed?.id === deck.id && armed.mode === mode;
   const isStatesDeck = getDeckFormat(deck) === 'us_states';
-  const filledCount = useMemo(
-    () =>
-      deck.questions.filter(
-        q => q.type === 'mystery_card' || (q.title && q.title.trim().length > 0 && q.title !== 'Blank Question')
-      ).length,
-    [deck.questions]
-  );
+  const filledCount = useMemo(() => countFilledQuestions(deck.questions), [deck.questions]);
   const fillerCount = useMemo(
     () => (onTrimFiller ? countTrailingDefaultFiller(deck.questions) : 0),
     [deck.questions, Boolean(onTrimFiller)]
   );
   const description = deck.description?.trim();
 
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
-
-  const folderName = isMine && 'folder' in deck ? (deck as { folder?: string }).folder : undefined;
-
   return (
     <div
       id={`library-bank-${deck.id}`}
       draggable={isMine}
-      onDragStart={isMine ? e => {
-        e.dataTransfer.setData(DECK_DRAG_TYPE, deck.id);
-        e.dataTransfer.effectAllowed = 'move';
-      } : undefined}
-      className={`relative h-44 rounded-2xl border p-3.5 flex flex-col gap-1.5 bg-indigo-950/45 transition-colors ${
+      onDragStart={
+        isMine
+          ? e => {
+              e.dataTransfer.setData(DECK_DRAG_TYPE, deck.id);
+              e.dataTransfer.effectAllowed = 'move';
+            }
+          : undefined
+      }
+      className={`rounded-2xl border p-3.5 flex flex-col gap-2 bg-indigo-950/45 transition-colors ${
         isMine ? 'cursor-grab active:cursor-grabbing' : ''
       } ${isActive ? 'border-emerald-400/80 ring-1 ring-emerald-400/50' : 'border-indigo-300/20 hover:border-indigo-300/45'}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-base font-bold text-white leading-tight truncate" title={deck.name}>{deck.name}</span>
+          <span className="text-base font-bold text-white leading-tight truncate" title={deck.name}>
+            {deck.name}
+          </span>
           {isActive && (
-            <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 shrink-0">
+            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 shrink-0">
               Active
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1 shrink-0" ref={menuRef}>
-          <span className={`text-xs font-semibold ${isStatesDeck ? 'text-fuchsia-300' : 'text-amber-300'}`}>
-            {isStatesDeck
-              ? filledCount < 50
-                ? `${filledCount}/50`
-                : '50 states'
-              : `${deck.questions.length} Qs`}
-          </span>
-          <button
-            type="button"
-            onClick={() => setMenuOpen(o => !o)}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
-            aria-label={`More actions for ${deck.name}`}
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
-          {menuOpen && (
-            <div className="absolute right-3 top-10 z-30 w-48 rounded-xl bg-slate-900 border border-white/15 shadow-2xl py-1 text-xs font-semibold">
-              {onDuplicate && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onDuplicate();
-                  }}
-                  className="w-full px-3 py-2 flex items-center gap-2 text-slate-200 hover:bg-white/10 cursor-pointer text-left"
-                >
-                  <Copy className="w-3.5 h-3.5 text-slate-400" />
-                  Copy to My Decks
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onCopyToOtherCategory();
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2 text-slate-200 hover:bg-white/10 cursor-pointer text-left"
-              >
-                <ArrowRightLeft className="w-3.5 h-3.5 text-slate-400" />
-                <span className="truncate">{copyToOtherTooltip}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onExportPdf();
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2 text-slate-200 hover:bg-white/10 cursor-pointer text-left"
-              >
-                <FileDown className="w-3.5 h-3.5 text-slate-400" />
-                Export PDF
-              </button>
-              {onDelete && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (isArmed('delete')) {
-                      setMenuOpen(false);
-                      onDelete();
-                    } else {
-                      onArm({ id: deck.id, mode: 'delete' });
-                    }
-                  }}
-                  className={`w-full px-3 py-2 flex items-center gap-2 cursor-pointer text-left border-t border-white/10 mt-1 pt-2 ${
-                    isArmed('delete')
-                      ? 'text-rose-200 bg-rose-600/30'
-                      : 'text-rose-300 hover:bg-rose-950/50'
-                  }`}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {isArmed('delete') ? 'Click again to delete' : 'Delete Deck'}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+        <span className={`text-xs font-semibold shrink-0 ${isStatesDeck ? 'text-fuchsia-300' : 'text-amber-300'}`}>
+          {isStatesDeck
+            ? filledCount < 50
+              ? `${filledCount}/50`
+              : '50 states'
+            : `${deck.questions.length} Qs`}
+        </span>
       </div>
 
-      {folderName && (
-        <span className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-sky-500/15 text-sky-200 border border-sky-400/25">
-          <Folder className="w-2.5 h-2.5" />
-          {folderName}
-        </span>
-      )}
-
       {deck.lessonGoal?.trim() && (
-        <p className="text-xs text-rose-200 leading-snug line-clamp-1" title={deck.lessonGoal}>{deck.lessonGoal}</p>
+        <p className="text-sm text-rose-200 leading-snug line-clamp-1" title={deck.lessonGoal}>
+          {deck.lessonGoal}
+        </p>
       )}
       {description ? (
-        <p className="text-xs text-slate-300 leading-snug line-clamp-2">{description}</p>
+        <p className="text-sm text-slate-300 leading-snug line-clamp-2">{description}</p>
       ) : (
-        <p className="text-xs text-slate-500 leading-snug line-clamp-2">
+        <p className="text-sm text-slate-500 leading-snug line-clamp-2">
           <MarkedPrompt text={deck.questions[0]?.title || 'No questions written yet'} />
         </p>
       )}
 
       {fillerCount > 0 && (
         <div
-          className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-[0.6875rem] text-amber-100"
+          className="flex items-center gap-2 px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-xs text-amber-100"
           title={`Questions ${deck.questions.length - fillerCount + 1}–${deck.questions.length} are built-in examples added by an older version.`}
         >
-          <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
-          <span className="flex-1 truncate">Filler Q{deck.questions.length - fillerCount + 1}–{deck.questions.length}</span>
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span className="flex-1 truncate">
+            Q{deck.questions.length - fillerCount + 1}–{deck.questions.length} are built-in filler
+          </span>
           <button
             type="button"
             disabled={busy}
             onClick={() => (isArmed('trim') ? onTrimFiller?.(fillerCount) : onArm({ id: deck.id, mode: 'trim' }))}
-            className="px-1.5 py-0.5 rounded font-semibold bg-slate-800 hover:bg-slate-700 text-amber-200 border border-white/15 cursor-pointer shrink-0"
+            className="px-2 py-0.5 rounded-md font-semibold bg-slate-800 hover:bg-slate-700 text-amber-200 border border-white/15 cursor-pointer shrink-0"
           >
-            {isArmed('trim') ? 'Sure?' : 'Trim'}
+            {isArmed('trim') ? `Remove ${fillerCount}?` : 'Remove'}
           </button>
         </div>
       )}
 
-      <div className="flex items-center gap-2 mt-auto pt-1">
-        {isActive && isHostCategory && onPlay ? (
+      <div className="flex items-center gap-1.5 mt-auto pt-1">
+        {isActive && onPlay ? (
           <button
             type="button"
             disabled={busy}
             onClick={onPlay}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer transition-colors bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200 shadow-sm"
-            title="Start playing with this deck"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold border cursor-pointer transition-colors bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200 shadow-sm"
+            title={`Launch ${targetActivityLabel} with “${deck.name}”`}
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             Play
@@ -1255,17 +1287,19 @@ const DeckCard = React.memo(function DeckCard({
             type="button"
             disabled={busy}
             onClick={onLoad}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer transition-colors ${
-              isArmed('load') ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-white/15'
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold border cursor-pointer transition-colors ${
+              isArmed('load')
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-white/15'
             }`}
             title={
-              isHostCategory
-                ? 'Use this deck in the activity'
+              useReadyLoadLabel
+                ? `Load “${deck.name}” for ${targetActivityLabel}`
                 : `Set as active deck for ${targetActivityLabel}`
             }
           >
-            <Play className="w-3.5 h-3.5" />
-            {isArmed('load') ? 'Replace?' : isHostCategory ? 'Load' : 'Set Active'}
+            <Check className="w-3.5 h-3.5" />
+            {isArmed('load') ? 'Replace?' : useReadyLoadLabel ? 'Load' : 'Set Active'}
           </button>
         )}
         {onEdit && (
@@ -1273,8 +1307,10 @@ const DeckCard = React.memo(function DeckCard({
             type="button"
             disabled={busy}
             onClick={onEdit}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer transition-colors ${
-              isArmed('edit') ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200' : 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-400/60'
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold border cursor-pointer transition-colors ${
+              isArmed('edit')
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200'
+                : 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-400/60'
             }`}
             title="Open in the Question Editor"
           >
@@ -1282,6 +1318,58 @@ const DeckCard = React.memo(function DeckCard({
             {isArmed('edit') ? 'Replace?' : 'Edit'}
           </button>
         )}
+        {onDuplicate && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onDuplicate}
+            className={ICON_BUTTON}
+            title="Copy to my decks so you can edit it"
+            aria-label={`Copy ${deck.name} to my decks`}
+          >
+            <Copy className="w-4 h-4" />
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onCopyToOtherCategory}
+          className={ICON_BUTTON}
+          title={copyToOtherTooltip}
+          aria-label={copyToOtherTooltip}
+        >
+          <ArrowRightLeft className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={onExportPdf}
+          className={ICON_BUTTON}
+          title="Download as PDF with a teacher answer key"
+          aria-label={`Download ${deck.name} as PDF`}
+        >
+          <FileDown className="w-4 h-4" />
+        </button>
+        {onDelete &&
+          (isArmed('delete') ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onDelete}
+              className="px-2.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold cursor-pointer"
+            >
+              Delete?
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onArm({ id: deck.id, mode: 'delete' })}
+              className={`${ICON_BUTTON} hover:bg-rose-950 hover:text-rose-200`}
+              title="Delete this deck"
+              aria-label={`Delete ${deck.name}`}
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          ))}
       </div>
     </div>
   );

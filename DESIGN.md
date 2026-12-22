@@ -28,6 +28,17 @@ On the frontend, call them **activities** (or educational activities) — never 
 - Still optimize for **scannability**: short steps, bold verbs, no nested clauses.
 - Do not dump teacher copy onto the live student board.
 
+## Question Studio: keep these
+
+Teachers rely on these. Do not remove, replace, or “simplify” them away without the owner asking.
+
+- **Folders are collapsible sections** that show their decks, plus an Unfiled section. No filter pills or one flat grid.
+- **Drag a deck onto a folder** to file it.
+- **Sort decks** by Recent, A–Z, or Questions.
+- **Import comes from Google Drive, through Google’s file picker**, to match where decks are exported. No upload-from-computer button.
+- **Play opens the activity that matches the deck**, never just the Activity Library.
+- **Load and Play look different.** Only Play uses the play icon.
+
 ## Visual language
 
 - Large hit targets. High contrast. Saturated Mario-arcade color.

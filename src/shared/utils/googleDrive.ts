@@ -42,6 +42,14 @@ const DRIVE_TIMEOUT_MS = 15_000;
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const GIS_TIMEOUT_MS = 4_000;
 const INTERACTIVE_GIS_TIMEOUT_MS = 15_000;
+const GAPI_SCRIPT_URL = 'https://apis.google.com/js/api.js';
+const GAPI_TIMEOUT_MS = 10_000;
+
+export type DrivePickedFileResult =
+  | { status: 'picked'; fileId: string; fileName: string; content: string }
+  | { status: 'cancelled' }
+  | { status: 'needs_auth' }
+  | { status: 'error'; error: string };
 
 interface StoredDriveToken {
   accessToken: string;
@@ -57,6 +65,7 @@ const activeBoardsFolderPromises = new Map<string, Promise<string>>();
 const fileIdCache = new Map<string, string>();
 const authExpiredListeners = new Set<() => void>();
 let gisLoadPromise: Promise<boolean> | null = null;
+let pickerLoadPromise: Promise<boolean> | null = null;
 
 function notifyAuthExpired(): void {
   for (const listener of authExpiredListeners) {
@@ -84,6 +93,7 @@ export function resetDriveStateForTests(): void {
   fileIdCache.clear();
   authExpiredListeners.clear();
   gisLoadPromise = null;
+  pickerLoadPromise = null;
   try {
     localStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
   } catch {
@@ -1127,4 +1137,276 @@ export async function loadQuestionsFromDrive(
 
 export function resetCloudWriteCooldown(): void {
   // No-op kept for decoupled caller compatibility (Google Drive has no daily write cap)
+}
+
+interface GooglePickerDocument {
+  id?: string;
+  name?: string;
+  mimeType?: string;
+}
+
+interface GooglePickerCallbackData {
+  action?: string;
+  docs?: GooglePickerDocument[];
+  [key: string]: unknown;
+}
+
+interface GooglePickerView {
+  setIncludeFolders: (include: boolean) => GooglePickerView;
+  setMimeTypes: (mimeTypes: string) => GooglePickerView;
+  setOwnedByMe: (ownedByMe: boolean) => GooglePickerView;
+}
+
+interface GooglePickerBuilder {
+  setAppId: (appId: string) => GooglePickerBuilder;
+  setOAuthToken: (token: string) => GooglePickerBuilder;
+  setDeveloperKey: (key: string) => GooglePickerBuilder;
+  setOrigin: (origin: string) => GooglePickerBuilder;
+  setTitle: (title: string) => GooglePickerBuilder;
+  addView: (view: unknown) => GooglePickerBuilder;
+  setCallback: (cb: (data: GooglePickerCallbackData) => void) => GooglePickerBuilder;
+  build: () => { setVisible: (visible: boolean) => void };
+}
+
+interface GooglePickerNamespace {
+  Action: { PICKED: string; CANCEL: string; LOADED?: string };
+  Response?: { ACTION?: string; DOCUMENTS?: string };
+  ViewId: { DOCS: unknown };
+  DocsView: new (viewId?: unknown) => GooglePickerView;
+  DocsUploadView?: new () => unknown;
+  PickerBuilder: new () => GooglePickerBuilder;
+}
+
+function getGooglePickerApi(): GooglePickerNamespace | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    google?: { picker?: GooglePickerNamespace };
+  };
+  return win.google?.picker ?? null;
+}
+
+function loadGooglePickerApi(): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve(false);
+  }
+  if (getGooglePickerApi()?.PickerBuilder) {
+    return Promise.resolve(true);
+  }
+  if (pickerLoadPromise) return pickerLoadPromise;
+
+  const loadPickerModule = (): Promise<boolean> => {
+    const win = window as unknown as {
+      gapi?: {
+        load: (
+          apiName: string,
+          options: {
+            callback: () => void;
+            onerror?: () => void;
+            timeout?: number;
+            ontimeout?: () => void;
+          }
+        ) => void;
+      };
+    };
+    if (!win.gapi?.load) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      try {
+        win.gapi!.load('picker', {
+          callback: () => resolve(Boolean(getGooglePickerApi()?.PickerBuilder)),
+          onerror: () => resolve(false),
+          timeout: GAPI_TIMEOUT_MS,
+          ontimeout: () => resolve(false),
+        });
+      } catch {
+        resolve(false);
+      }
+    });
+  };
+
+  pickerLoadPromise = new Promise<boolean>((resolve) => {
+    const win = window as unknown as { gapi?: { load?: unknown } };
+    if (win.gapi?.load) {
+      void loadPickerModule().then(resolve);
+      return;
+    }
+
+    const existing = document.querySelector(`script[src="${GAPI_SCRIPT_URL}"]`) as HTMLScriptElement | null;
+    const timer = setTimeout(() => resolve(false), GAPI_TIMEOUT_MS);
+
+    const onScriptReady = () => {
+      clearTimeout(timer);
+      void loadPickerModule().then(resolve);
+    };
+    const onScriptError = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+
+    if (existing) {
+      existing.addEventListener('load', onScriptReady, { once: true });
+      existing.addEventListener('error', onScriptError, { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = GAPI_SCRIPT_URL;
+    script.async = true;
+    script.defer = true;
+    script.onload = onScriptReady;
+    script.onerror = onScriptError;
+    document.head.appendChild(script);
+  }).then((ok) => {
+    if (!ok) pickerLoadPromise = null;
+    return ok;
+  });
+
+  return pickerLoadPromise;
+}
+
+/**
+ * Downloads the raw text content of a Google Drive file by ID (including shared files
+ * granted `drive.file` access when chosen in the Google Drive Picker).
+ */
+export async function readDriveFileContentById(
+  fileId: string,
+  userEmail?: string | null
+): Promise<{ content: string | null; error?: string }> {
+  if (!fileId) {
+    return { content: null, error: 'No Google Drive file ID was provided.' };
+  }
+  const token = await resolveDriveToken(userEmail);
+  if (!token) {
+    return { content: null, error: 'Sign in to read files from Google Drive.' };
+  }
+
+  try {
+    const mediaRes = await driveFetch(
+      `${DRIVE_API_BASE}/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+      { method: 'GET' },
+      token,
+      'Reading JSON file from Google Drive'
+    );
+    const content = await mediaRes.text();
+    return { content };
+  } catch (err: any) {
+    console.error('Failed to read picked file from Google Drive:', err);
+    return {
+      content: null,
+      error: err?.message || 'Could not download that file from Google Drive.',
+    };
+  }
+}
+
+/**
+ * Opens Google's official Drive File Picker filtered to `.json` backup files (My Drive,
+ * Shared with me, and Upload) so the user explicitly chooses which JSON question bank to import.
+ * Passing `setAppId(messagingSenderId)` grants our `drive.file` OAuth token read permission
+ * on any file the user selects—including question banks shared by other teachers.
+ */
+export async function pickAndReadDriveJsonFile(
+  userEmail?: string | null
+): Promise<DrivePickedFileResult> {
+  const token = await resolveDriveToken(userEmail);
+  if (!token) {
+    return { status: 'needs_auth' };
+  }
+
+  const loaded = await loadGooglePickerApi();
+  const pickerApi = getGooglePickerApi();
+  if (!loaded || !pickerApi?.PickerBuilder) {
+    return {
+      status: 'error',
+      error: 'Could not load the Google Drive file picker. Check your connection or ad blocker.',
+    };
+  }
+
+  const cfg = firebaseConfig as { apiKey?: string; messagingSenderId?: string };
+  if (!cfg.apiKey) {
+    return {
+      status: 'error',
+      error: 'Missing Google API key for Google Drive Picker.',
+    };
+  }
+
+  return new Promise<DrivePickedFileResult>((resolve) => {
+    let settled = false;
+    const finish = (result: DrivePickedFileResult) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    try {
+      const myDriveView = new pickerApi.DocsView(pickerApi.ViewId.DOCS)
+        .setIncludeFolders(true)
+        .setMimeTypes('application/json');
+
+      const sharedWithMeView = new pickerApi.DocsView(pickerApi.ViewId.DOCS)
+        .setIncludeFolders(true)
+        .setOwnedByMe(false)
+        .setMimeTypes('application/json');
+
+      let builder = new pickerApi.PickerBuilder()
+        .setOAuthToken(token)
+        .setDeveloperKey(cfg.apiKey!)
+        .setTitle('Select a Question Bank (.json)')
+        .addView(myDriveView)
+        .addView(sharedWithMeView);
+
+      if (cfg.messagingSenderId) {
+        builder = builder.setAppId(cfg.messagingSenderId);
+      }
+      if (typeof window !== 'undefined' && window.location?.origin) {
+        builder = builder.setOrigin(window.location.origin);
+      }
+      if (pickerApi.DocsUploadView) {
+        builder = builder.addView(new pickerApi.DocsUploadView());
+      }
+
+      const picker = builder
+        .setCallback((data: GooglePickerCallbackData) => {
+          const actionKey = pickerApi.Response?.ACTION || 'action';
+          const docsKey = pickerApi.Response?.DOCUMENTS || 'docs';
+          const action = String(data?.[actionKey] ?? data?.action ?? '');
+
+          if (action === pickerApi.Action.CANCEL || action === 'cancel') {
+            finish({ status: 'cancelled' });
+            return;
+          }
+
+          if (action === pickerApi.Action.PICKED || action === 'picked') {
+            const docs = (data?.[docsKey] ?? data?.docs) as GooglePickerDocument[] | undefined;
+            const doc = docs?.[0];
+            const fileId = doc?.id?.trim() || '';
+            const fileName = doc?.name?.trim() || 'question_set.json';
+            if (!fileId) {
+              finish({ status: 'error', error: 'No file was returned by Google Drive Picker.' });
+              return;
+            }
+            void readDriveFileContentById(fileId, userEmail).then(({ content, error }) => {
+              if (content === null) {
+                finish({
+                  status: 'error',
+                  error: error || 'Could not read the selected file from Google Drive.',
+                });
+              } else {
+                finish({ status: 'picked', fileId, fileName, content });
+              }
+            });
+          }
+          // Ignore intermediate 'loaded' callback events while the user is browsing the picker
+        })
+        .build();
+
+      picker.setVisible(true);
+    } catch (err: any) {
+      console.error('Failed to open Google Drive Picker:', err);
+      finish({
+        status: 'error',
+        error:
+          err?.message ||
+          'Could not open Google Drive Picker. Ensure Google Picker API is enabled in Google Cloud Console.',
+      });
+    }
+  });
 }

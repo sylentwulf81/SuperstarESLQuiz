@@ -10,6 +10,8 @@ import {
   hasValidDriveToken,
   listQuestionBanksFromDrive,
   loadQuestionsFromDrive,
+  pickAndReadDriveJsonFile,
+  readDriveFileContentById,
   resetDriveStateForTests,
   saveQuestionBankToDrive,
   saveQuestionsToDrive,
@@ -425,5 +427,138 @@ describe('googleDrive storage client', () => {
     expect(listed).toHaveLength(1);
     expect(listed[0].id).toBe('deck_usa');
     expect(listed[0].format).toBe('us_states');
+  });
+
+  it('opens Google Drive File Picker filtered to application/json, ignores intermediate loaded event, and reads shared JSON file content', async () => {
+    const mock = createDriveFetchMock();
+    mock.files.set('shared_file_99', {
+      id: 'shared_file_99',
+      name: 'Colleague_Shared_Deck.json',
+      mimeType: 'application/json',
+      modifiedTime: new Date().toISOString(),
+      content: JSON.stringify({
+        name: 'Colleague Shared Deck',
+        lessonGoal: 'Past tense',
+        format: 'blocks',
+        questions: [makeQuestion(0, 'What did you eat yesterday?')],
+      }),
+    });
+    vi.stubGlobal('fetch', mock.fetchMock);
+
+    // Without token -> needs_auth
+    const origAppend = document.head.appendChild.bind(document.head);
+    vi.spyOn(document.head, 'appendChild').mockImplementation(((node: Node) => {
+      const res = origAppend(node);
+      if (node instanceof HTMLScriptElement && node.src.includes('accounts.google.com/gsi/client')) {
+        queueMicrotask(() => node.dispatchEvent(new Event('error')));
+      }
+      return res;
+    }) as typeof document.head.appendChild);
+
+    const unauthed = await pickAndReadDriveJsonFile('teacher@example.com');
+    expect(unauthed.status).toBe('needs_auth');
+
+    // Now set token and stub window.google.picker
+    setDriveAccessToken('token_picker_1', 'teacher@example.com');
+
+    let capturedAppId = '';
+    let capturedToken = '';
+    const capturedMimeTypes: string[] = [];
+    let pickerCallback: ((data: any) => void) | null = null;
+
+    class MockDocsView {
+      setIncludeFolders() {
+        return this;
+      }
+      setMimeTypes(mime: string) {
+        capturedMimeTypes.push(mime);
+        return this;
+      }
+      setOwnedByMe() {
+        return this;
+      }
+    }
+    class MockDocsUploadView {}
+    class MockPickerBuilder {
+      setAppId(id: string) {
+        capturedAppId = id;
+        return this;
+      }
+      setOAuthToken(tok: string) {
+        capturedToken = tok;
+        return this;
+      }
+      setDeveloperKey() {
+        return this;
+      }
+      setOrigin() {
+        return this;
+      }
+      setTitle() {
+        return this;
+      }
+      addView() {
+        return this;
+      }
+      setCallback(cb: (data: any) => void) {
+        pickerCallback = cb;
+        return this;
+      }
+      build() {
+        return {
+          setVisible: (visible: boolean) => {
+            if (!visible || !pickerCallback) return;
+            queueMicrotask(() => {
+              pickerCallback?.({ action: 'loaded' });
+              pickerCallback?.({
+                action: 'picked',
+                docs: [{ id: 'shared_file_99', name: 'Colleague_Shared_Deck.json' }],
+              });
+            });
+          },
+        };
+      }
+    }
+
+    (window as any).google = {
+      picker: {
+        Action: { PICKED: 'picked', CANCEL: 'cancel', LOADED: 'loaded' },
+        Response: { ACTION: 'action', DOCUMENTS: 'docs' },
+        ViewId: { DOCS: 'docs' },
+        DocsView: MockDocsView,
+        DocsUploadView: MockDocsUploadView,
+        PickerBuilder: MockPickerBuilder,
+      },
+    };
+
+    const picked = await pickAndReadDriveJsonFile('teacher@example.com');
+    expect(capturedToken).toBe('token_picker_1');
+    expect(capturedAppId).toBe('782170815509');
+    expect(capturedMimeTypes).toEqual(['application/json', 'application/json']);
+    expect(picked.status).toBe('picked');
+    if (picked.status === 'picked') {
+      expect(picked.fileId).toBe('shared_file_99');
+      expect(picked.fileName).toBe('Colleague_Shared_Deck.json');
+      expect(JSON.parse(picked.content).name).toBe('Colleague Shared Deck');
+    }
+
+    // Direct readDriveFileContentById passes supportsAllDrives=true
+    const directRead = await readDriveFileContentById('shared_file_99', 'teacher@example.com');
+    expect(directRead.content).toContain('What did you eat yesterday?');
+
+    // Verify clean cancel handling
+    (window as any).google.picker.PickerBuilder = class extends MockPickerBuilder {
+      build() {
+        return {
+          setVisible: () => {
+            queueMicrotask(() => pickerCallback?.({ action: 'cancel' }));
+          },
+        };
+      }
+    };
+    const cancelled = await pickAndReadDriveJsonFile('teacher@example.com');
+    expect(cancelled.status).toBe('cancelled');
+
+    delete (window as any).google;
   });
 });

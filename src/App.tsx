@@ -8,6 +8,7 @@ import { sounds } from '@/shared/utils/sound';
 import { bgm } from '@/shared/utils/bgm';
 import { LauncherScreen } from '@/launcher/LauncherScreen';
 import { LauncherGame, PlayableGameModule } from '@/launcher/catalog';
+import { DeckFormat } from '@/shared/types';
 
 const SUPER_MARIO_BLAST_MODULE: PlayableGameModule = 'mario-super-blast';
 const ALIEN_INVASION_MODULE: PlayableGameModule = 'alien-invasion';
@@ -102,6 +103,14 @@ function AppShell() {
     setSession({ kind: STUDIO_MODULE });
   }, []);
 
+  const handleLaunchFromStudio = useCallback((format: DeckFormat) => {
+    bgm.pause();
+    sounds.playGameStart();
+    setSession({
+      kind: format === 'us_states' ? ALIEN_INVASION_MODULE : SUPER_MARIO_BLAST_MODULE,
+    });
+  }, []);
+
   const handleOpenProfile = useCallback(() => {
     bgm.pause();
     sounds.playClick();
@@ -118,7 +127,10 @@ function AppShell() {
   } else if (session.kind === STUDIO_MODULE) {
     content = (
       <Suspense fallback={<GameLoadingFallback />}>
-        <StandaloneStudio onExitToLauncher={exitToLauncher} />
+        <StandaloneStudio
+          onExitToLauncher={exitToLauncher}
+          onLaunchActivity={handleLaunchFromStudio}
+        />
       </Suspense>
     );
   } else if (session.kind === SUPER_MARIO_BLAST_MODULE) {
@@ -126,6 +138,7 @@ function AppShell() {
       <Suspense fallback={<GameLoadingFallback />}>
         <SuperMarioBlast
           onExitToLauncher={exitToLauncher}
+          onLaunchActivity={handleLaunchFromStudio}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
           initialOpenStudio={session.initialOpenStudio}
@@ -137,6 +150,7 @@ function AppShell() {
       <Suspense fallback={<GameLoadingFallback />}>
         <AlienInvasion
           onExitToLauncher={exitToLauncher}
+          onLaunchActivity={handleLaunchFromStudio}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
         />

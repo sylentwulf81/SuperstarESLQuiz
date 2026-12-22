@@ -8,6 +8,7 @@ import {
   adaptQuestionsToBlocks,
   adaptQuestionsToUsStates,
   makeBlankStateQuestions,
+  parseImportedDeckJson,
 } from './deckFormat';
 
 beforeEach(() => {
@@ -97,5 +98,70 @@ describe('US_STATES catalog & deckFormat helpers', () => {
     expect(isAutoShuffleEnabled('classic')).toBe(true);
     localStorage.setItem('mp_shuffle_blocks_alien_invasion', 'true');
     expect(isAutoShuffleEnabled('alien_invasion')).toBe(true);
+  });
+
+  it('parseImportedDeckJson parses library backups, shared JSON backups, and active board backups', () => {
+    const libraryBackup = JSON.stringify({
+      id: 'shared_deck_1',
+      kind: 'library',
+      name: 'Shared Animals Unit',
+      lessonGoal: 'Can you see a...?',
+      description: 'From Ms. Kim',
+      folder: 'Grade 4',
+      format: 'blocks',
+      questions: [
+        {
+          id: 9,
+          blockNumber: 9,
+          type: 'open_trivia',
+          title: 'What animal has stripes?',
+          answer: 'Zebra',
+          category: 'animals',
+          rewardCoins: 1,
+        },
+      ],
+    });
+    const parsedBlocks = parseImportedDeckJson(libraryBackup, 'Shared Animals Unit.json', 'us_states');
+    expect(parsedBlocks.ok).toBe(true);
+    if (parsedBlocks.ok) {
+      expect(parsedBlocks.format).toBe('blocks');
+      expect(parsedBlocks.name).toBe('Shared Animals Unit');
+      expect(parsedBlocks.lessonGoal).toBe('Can you see a...?');
+      expect(parsedBlocks.description).toBe('From Ms. Kim');
+      expect(parsedBlocks.folder).toBe('Grade 4');
+      expect(parsedBlocks.questions).toHaveLength(1);
+      expect(parsedBlocks.questions[0].id).toBe(1);
+      expect(parsedBlocks.questions[0].blockNumber).toBe(1);
+    }
+
+    const activeInvasionBackup = JSON.stringify({
+      kind: 'working',
+      theme: 'alien_invasion',
+      activeBankName: '50 States Challenge',
+      lessonGoal: 'State capitals',
+      questions: [
+        {
+          id: 1,
+          blockNumber: 1,
+          type: 'open_trivia',
+          title: 'Capital of Alaska?',
+          answer: 'Juneau',
+          category: 'geography',
+          rewardCoins: 1,
+        },
+      ],
+    });
+    const parsedStates = parseImportedDeckJson(activeInvasionBackup, 'active_alien_invasion.json', 'blocks');
+    expect(parsedStates.ok).toBe(true);
+    if (parsedStates.ok) {
+      expect(parsedStates.format).toBe('us_states');
+      expect(parsedStates.name).toBe('50 States Challenge');
+      expect(parsedStates.questions).toHaveLength(50);
+      expect(parsedStates.questions[0].stateId).toBe('AK');
+      expect(parsedStates.questions[0].title).toBe('Capital of Alaska?');
+    }
+
+    expect(parseImportedDeckJson('not json', 'bad.json', 'blocks').ok).toBe(false);
+    expect(parseImportedDeckJson(JSON.stringify({ name: 'Empty', questions: [] }), 'empty.json', 'blocks').ok).toBe(false);
   });
 });

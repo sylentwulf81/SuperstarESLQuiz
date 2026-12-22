@@ -85,3 +85,105 @@ export function adaptQuestionsToBlocks(questions: Question[]): GameQuestion[] {
     return makeBlankQuestion(i, 'open_trivia');
   });
 }
+
+export type ParsedImportedDeck =
+  | {
+      ok: true;
+      name: string;
+      lessonGoal: string;
+      description?: string;
+      folder?: string;
+      format: DeckFormat;
+      questions: GameQuestion[];
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+const VALID_STATE_IDS = new Set<string>(US_STATES.map(s => s.id));
+
+/**
+ * Parses a Superstar ESL JSON backup file (from a Google Drive `SuperstarESL/*.json`
+ * library backup, an exported Studio `.json` backup, or an `Active Boards/active_*.json` file).
+ */
+export function parseImportedDeckJson(
+  rawContent: string,
+  fallbackFileName: string,
+  fallbackFormat: DeckFormat
+): ParsedImportedDeck {
+  let parsed: Record<string, unknown>;
+  try {
+    const value = JSON.parse(rawContent);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { ok: false, error: 'That file is not a valid question set JSON backup.' };
+    }
+    parsed = value as Record<string, unknown>;
+  } catch {
+    return { ok: false, error: 'Could not parse that JSON file.' };
+  }
+
+  if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+    return { ok: false, error: 'That JSON file does not contain any questions.' };
+  }
+
+  const rawQuestions = parsed.questions.filter(
+    (q): q is Question => Boolean(q && typeof q === 'object' && typeof (q as { type?: unknown }).type === 'string')
+  );
+  if (rawQuestions.length === 0) {
+    return { ok: false, error: 'That JSON file does not contain valid Superstar ESL questions.' };
+  }
+
+  const hasStateIds =
+    rawQuestions.length === 50 &&
+    rawQuestions.some(q => typeof q.stateId === 'string' && VALID_STATE_IDS.has(q.stateId));
+
+  let format: DeckFormat;
+  if (parsed.format === 'us_states' || parsed.theme === 'alien_invasion' || hasStateIds) {
+    format = 'us_states';
+  } else if (parsed.format === 'blocks' || (typeof parsed.theme === 'string' && parsed.theme.length > 0)) {
+    format = 'blocks';
+  } else {
+    format = fallbackFormat;
+  }
+
+  const questions: GameQuestion[] =
+    format === 'us_states'
+      ? adaptQuestionsToUsStates(rawQuestions)
+      : (rawQuestions.map((q, idx) => ({
+          ...q,
+          id: idx + 1,
+          blockNumber: idx + 1,
+        })) as GameQuestion[]);
+
+  const cleanFallbackName = fallbackFileName
+    .replace(/\.json$/i, '')
+    .replace(/^active_/i, '')
+    .trim();
+  const rawName =
+    (typeof parsed.name === 'string' && parsed.name.trim()) ||
+    (typeof parsed.activeBankName === 'string' && parsed.activeBankName.trim()) ||
+    cleanFallbackName ||
+    'Imported Question Set';
+  const name = rawName.slice(0, 40);
+
+  const lessonGoal = typeof parsed.lessonGoal === 'string' ? parsed.lessonGoal.trim() : '';
+  const description =
+    typeof parsed.description === 'string' && parsed.description.trim()
+      ? parsed.description.trim().slice(0, 120)
+      : undefined;
+  const folder =
+    typeof parsed.folder === 'string' && parsed.folder.trim()
+      ? parsed.folder.trim().slice(0, 40)
+      : undefined;
+
+  return {
+    ok: true,
+    name,
+    lessonGoal,
+    ...(description ? { description } : {}),
+    ...(folder ? { folder } : {}),
+    format,
+    questions,
+  };
+}

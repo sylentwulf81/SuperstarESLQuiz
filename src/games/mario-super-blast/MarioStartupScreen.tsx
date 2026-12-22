@@ -14,6 +14,7 @@ import {
 import {
   BlockState,
   CharacterThemeId,
+  DeckFormat,
   GameQuestion,
   MarioMode,
   UNIFIED_MARIO_DECK_THEME,
@@ -44,6 +45,7 @@ export interface MarioStartupScreenProps {
   onChangeCharacterTheme: (theme: CharacterThemeId) => void;
   onContinue: () => void;
   onExitToLauncher: () => void;
+  onLaunchActivity?: (format: DeckFormat) => void;
   initialOpenStudio?: boolean;
 }
 
@@ -91,6 +93,7 @@ export const MarioStartupScreen: React.FC<MarioStartupScreenProps> = ({
   onChangeCharacterTheme,
   onContinue,
   onExitToLauncher,
+  onLaunchActivity,
   initialOpenStudio = false,
 }) => {
   const deckTheme = UNIFIED_MARIO_DECK_THEME;
@@ -501,6 +504,7 @@ export const MarioStartupScreen: React.FC<MarioStartupScreenProps> = ({
               await deck.handleManualLoad();
             }}
             onClose={() => setIsStudioOpen(false)}
+            onPlayDeck={onLaunchActivity}
             onBackToLauncher={onExitToLauncher}
             showCatchUpNote={showCatchUpNote}
             onToggleCatchUpNote={handleToggleCatchUpNote}

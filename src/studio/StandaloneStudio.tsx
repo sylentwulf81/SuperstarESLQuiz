@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
-import { BlockState, GameQuestion, QuestionType, UNIFIED_MARIO_DECK_THEME } from '@/shared/types';
+import { BlockState, DeckFormat, GameQuestion, QuestionType, UNIFIED_MARIO_DECK_THEME } from '@/shared/types';
 import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
 import { createGameBlocks, getSavedWorkingDeck } from '@/games/mario-party-quiz/createBlocks';
 import { DEFAULT_QUESTIONS } from '@/games/mario-party-quiz/data/questions';
@@ -8,9 +8,10 @@ import { CustomizerModal } from '@/games/mario-party-quiz/components/CustomizerM
 
 interface StandaloneStudioProps {
   onExitToLauncher: () => void;
+  onLaunchActivity?: (format: DeckFormat) => void;
 }
 
-export function StandaloneStudio({ onExitToLauncher }: StandaloneStudioProps) {
+export function StandaloneStudio({ onExitToLauncher, onLaunchActivity }: StandaloneStudioProps) {
   const [blocks, setBlocks] = useState<BlockState[]>(() => {
     const saved = getSavedWorkingDeck(UNIFIED_MARIO_DECK_THEME);
     return createGameBlocks(UNIFIED_MARIO_DECK_THEME, saved ?? DEFAULT_QUESTIONS);
@@ -60,6 +61,7 @@ export function StandaloneStudio({ onExitToLauncher }: StandaloneStudioProps) {
         await deck.handleManualLoad();
       }}
       onClose={onExitToLauncher}
+      onPlayDeck={onLaunchActivity}
       onBackToLauncher={onExitToLauncher}
       lessonGoal={deck.lessonGoal}
       onLessonGoalChange={deck.handleLessonGoalChange}

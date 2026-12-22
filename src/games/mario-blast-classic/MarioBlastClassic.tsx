@@ -19,7 +19,7 @@ import { MysteryBlocksMiniGame } from './components/MysteryBlocksMiniGame';
 import { SuperMushroomMiniGame } from './components/SuperMushroomMiniGame';
 import { RoundOverOverlay } from './components/RoundOverOverlay';
 import { useStageScale } from '@/shared/hooks/useStageScale';
-import { BlockState, CharacterThemeId, GameQuestion, RewardCard, RewardCardActionOptions, Team } from '@/shared/types';
+import { BlockState, CharacterThemeId, DeckFormat, GameQuestion, RewardCard, RewardCardActionOptions, Team } from '@/shared/types';
 import { loadShowCatchUpNote, persistShowCatchUpNote } from '@/games/mario-party-quiz/data/rewards';
 import { loadClassicTestGame, persistClassicTestGame } from './data/classicRewards';
 import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
@@ -50,6 +50,7 @@ export interface MarioBlastClassicProps {
   characterTheme?: CharacterThemeId;
   onBackToConfigure?: () => void;
   onExitToLauncher: () => void;
+  onLaunchActivity?: (format: DeckFormat) => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
   /** Open straight into the Question Studio (launcher "Studio" button). */
@@ -62,6 +63,7 @@ export function MarioBlastClassic({
   characterTheme = 'default',
   onBackToConfigure,
   onExitToLauncher,
+  onLaunchActivity,
   soundEnabled,
   onToggleSound,
   initialOpenStudio = false,
@@ -480,6 +482,7 @@ export function MarioBlastClassic({
             onSaveCloud={async () => { await deck.handleManualSync(); }}
             onLoadCloud={async () => { await deck.handleManualLoad(); }}
             onClose={() => setIsCustomizerOpen(false)}
+            onPlayDeck={onLaunchActivity}
             onBackToLauncher={onExitToLauncher}
             showCatchUpNote={showCatchUpNote}
             onToggleCatchUpNote={handleToggleCatchUpNote}

@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BlockState, GameQuestion, GameTheme } from '@/shared/types';
+import { BlockState, DeckFormat, GameQuestion, GameTheme } from '@/shared/types';
 import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
 import { logGameSession } from '@/shared/profile/profileStore';
 import { createGameBlocks } from '@/games/mario-party-quiz/createBlocks';
@@ -32,12 +32,14 @@ const INVASION_DECK_THEME: GameTheme = 'alien_invasion';
 
 export interface AlienInvasionProps {
   onExitToLauncher: () => void;
+  onLaunchActivity?: (format: DeckFormat) => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
 }
 
 export function AlienInvasion({
   onExitToLauncher,
+  onLaunchActivity,
   soundEnabled,
   onToggleSound,
 }: AlienInvasionProps) {
@@ -302,6 +304,7 @@ export function AlienInvasion({
               await deck.handleManualLoad();
             }}
             onClose={() => setIsStudioOpen(false)}
+            onPlayDeck={onLaunchActivity}
             onBackToLauncher={onExitToLauncher}
             lessonGoal={deck.lessonGoal}
             onLessonGoalChange={deck.handleLessonGoalChange}

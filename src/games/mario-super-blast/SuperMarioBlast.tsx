@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CharacterThemeId, MarioMode } from '@/shared/types';
+import { CharacterThemeId, DeckFormat, MarioMode } from '@/shared/types';
 import {
   loadSavedCharacterTheme,
   loadSavedMarioMode,
@@ -14,6 +14,7 @@ import { MarioStartupScreen } from './MarioStartupScreen';
 
 export interface SuperMarioBlastProps {
   onExitToLauncher: () => void;
+  onLaunchActivity?: (format: DeckFormat) => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
   initialOpenStudio?: boolean;
@@ -21,6 +22,7 @@ export interface SuperMarioBlastProps {
 
 export function SuperMarioBlast({
   onExitToLauncher,
+  onLaunchActivity,
   soundEnabled,
   onToggleSound,
   initialOpenStudio = false,
@@ -61,6 +63,7 @@ export function SuperMarioBlast({
           onChangeCharacterTheme={handleChangeCharacterTheme}
           onContinue={handleContinue}
           onExitToLauncher={onExitToLauncher}
+          onLaunchActivity={onLaunchActivity}
           initialOpenStudio={initialOpenStudio}
         />
       ) : mode === 'classic' ? (
@@ -68,6 +71,7 @@ export function SuperMarioBlast({
           characterTheme={characterTheme}
           onBackToConfigure={handleBackToConfigure}
           onExitToLauncher={onExitToLauncher}
+          onLaunchActivity={onLaunchActivity}
           soundEnabled={soundEnabled}
           onToggleSound={onToggleSound}
         />
@@ -76,6 +80,7 @@ export function SuperMarioBlast({
           characterTheme={characterTheme}
           onBackToConfigure={handleBackToConfigure}
           onExitToLauncher={onExitToLauncher}
+          onLaunchActivity={onLaunchActivity}
           soundEnabled={soundEnabled}
           onToggleSound={onToggleSound}
         />

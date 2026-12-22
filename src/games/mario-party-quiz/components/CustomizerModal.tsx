@@ -58,7 +58,7 @@ import { DEFAULT_CLASSIC_LESSON_GOAL } from '@/games/mario-blast-classic/data/cl
 import { legacySlashesToMarks } from '@/shared/markedPrompt';
 import { PromptMarkField } from './PromptMarkField';
 import { MyDecksPanel } from '@/shared/decks/MyDecksPanel';
-import { Deck, loadAllLocalDecks, normalizeQuestionSync, persistDeck, saveWorkingDeckLocal } from '@/shared/decks/deckLibrary';
+import { Deck, loadAllLocalDecks, normalizeQuestionSync, persistDeck, saveWorkingDeckLocal, waitForPendingSaves } from '@/shared/decks/deckLibrary';
 import { adaptQuestionsToUsStates, getDeckFormat, getFormatForTheme } from '@/shared/decks/deckFormat';
 import { QuestionBank } from '@/games/mario-blast-classic/data/questionBanks';
 import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
@@ -84,6 +84,8 @@ interface CustomizerModalProps {
   onSaveCloud?: () => Promise<void>;
   onLoadCloud?: () => Promise<void>;
   onClose: () => void;
+  /** Optional callback to launch the matching activity directly from standalone Studio. */
+  onPlayDeck?: (format: DeckFormat) => void;
   onBackToLauncher?: () => void;
   showCatchUpNote?: boolean;
   onToggleCatchUpNote?: () => void;
@@ -155,6 +157,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   onSaveCloud,
   onLoadCloud,
   onClose,
+  onPlayDeck,
   onBackToLauncher,
   showCatchUpNote = false,
   onToggleCatchUpNote,
@@ -322,7 +325,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   otherActiveBankIdRef.current = otherActiveBankId;
   const otherThemeRef = useRef<GameTheme>(otherTheme);
   otherThemeRef.current = otherTheme;
-  const viewRef = useRef<'decks' | 'editor'>(view);
+  const pendingOtherLoadRef = useRef<Promise<void> | null>(null);
+  const viewRef = useRef<'games' | 'decks' | 'editor'>(view);
   viewRef.current = view;
   const hasUnsavedEditorChangesRef = useRef<boolean>(false);
   const lastSavedEditVersionRef = useRef<number>(0);
@@ -861,14 +865,21 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     const updatedAt = new Date().toISOString();
     setOtherActiveBankId(deck.id);
     otherActiveBankIdRef.current = deck.id;
-    await saveWorkingDeckLocal({
-      theme: otherTheme,
-      questions: normalizedQuestions,
-      lessonGoal: deck.lessonGoal,
-      activeBankId: deck.id,
-      activeBankName: deck.name,
-      updatedAt,
-    });
+    const saveTask = (async () => {
+      await saveWorkingDeckLocal({
+        theme: otherTheme,
+        questions: normalizedQuestions,
+        lessonGoal: deck.lessonGoal,
+        activeBankId: deck.id,
+        activeBankName: deck.name,
+        updatedAt,
+      });
+    })();
+    pendingOtherLoadRef.current = saveTask;
+    await saveTask;
+    if (pendingOtherLoadRef.current === saveTask) {
+      pendingOtherLoadRef.current = null;
+    }
     if (isLoggedIn && driveConnected) {
       void saveQuestionsCloud(otherTheme, normalizedQuestions, {
         lessonGoal: deck.lessonGoal,
@@ -877,9 +888,13 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
         activeBankName: deck.name,
       });
     }
-    const targetLabel = targetFormat === 'us_states' ? 'Invade the USA' : 'Super Quiz Adventure';
-    toast.success(`“${deck.name}” is set as active for ${targetLabel}`);
-  }, [otherTheme, isLoggedIn, driveConnected, saveQuestionsCloud]);
+    if (!isLiveGame) {
+      toast.success(`“${deck.name}” is ready to play`);
+    } else {
+      const targetLabel = targetFormat === 'us_states' ? 'Invade the USA' : 'Super Quiz Adventure';
+      toast.success(`“${deck.name}” is set as active for ${targetLabel}`);
+    }
+  }, [otherTheme, isLoggedIn, driveConnected, saveQuestionsCloud, isLiveGame]);
 
   const handleEditDeck = (deck: Deck) => {
     const fmt = getDeckFormat(deck);
@@ -935,7 +950,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
 
   // Leaving the editor flushes & awaits saving if needed; blank prompts still confirm before leaving
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
-  const guardLeave = async (leave: () => void) => {
+  const guardLeave = async (leave: () => void | Promise<void>) => {
     if (isLeavingRef.current) return;
     isLeavingRef.current = true;
     try {
@@ -955,10 +970,12 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       }
       if (view === 'editor' && editingDeckRef.current && blankPromptBlockIds.length > 0) {
         setIsMoreMenuOpen(false);
-        setPendingLeave(() => leave);
+        setPendingLeave(() => () => {
+          void leave();
+        });
         return;
       }
-      leave();
+      await leave();
     } finally {
       isLeavingRef.current = false;
     }
@@ -966,6 +983,61 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
 
   const handleClose = () => {
     void guardLeave(onClose);
+  };
+  const handlePlay = () => {
+    const targetFormat: DeckFormat = view === 'editor' ? editorFormat : activeCategory;
+    const openDeck = view === 'editor' ? editingDeckRef.current : null;
+    void guardLeave(async () => {
+      if (openDeck) {
+        const latestQs = currentQuestions();
+        const normalizedQs =
+          targetFormat === 'us_states'
+            ? adaptQuestionsToUsStates(latestQs)
+            : latestQs.map(q => ({ ...q }));
+        const targetTheme: GameTheme =
+          targetFormat === 'us_states' ? 'alien_invasion' : UNIFIED_MARIO_DECK_THEME;
+        const updatedAt = new Date().toISOString();
+        if (targetFormat === hostFormat) {
+          handleLoadDeck({
+            id: openDeck.id,
+            name: openDeck.name,
+            lessonGoal: openDeck.lessonGoal,
+            format: targetFormat,
+            questions: normalizedQs,
+          });
+        } else {
+          setOtherActiveBankId(openDeck.id);
+          otherActiveBankIdRef.current = openDeck.id;
+        }
+        await saveWorkingDeckLocal({
+          theme: targetTheme,
+          questions: normalizedQs,
+          lessonGoal: openDeck.lessonGoal,
+          activeBankId: openDeck.id,
+          activeBankName: openDeck.name,
+          updatedAt,
+        });
+        if (isLoggedIn && driveConnected) {
+          void saveQuestionsCloud(targetTheme, normalizedQs, {
+            lessonGoal: openDeck.lessonGoal,
+            updatedAt,
+            activeBankId: openDeck.id,
+            activeBankName: openDeck.name,
+          });
+        }
+      }
+
+      if (pendingOtherLoadRef.current) {
+        await pendingOtherLoadRef.current;
+      }
+      await waitForPendingSaves();
+
+      if (onPlayDeck && (standalone || targetFormat !== hostFormat)) {
+        onPlayDeck(targetFormat);
+        return;
+      }
+      onClose();
+    });
   };
   const handleBackToDecks = () => {
     void guardLeave(() => {
@@ -1695,29 +1767,34 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
               )}
             </div>
 
-            {view === 'editor' && isDetachedEditor ? (
+            {view === 'editor' && isDetachedEditor && isLiveGame ? (
               <button
                 type="button"
                 onClick={handleBackToDecks}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors cursor-pointer"
                 title="Save and return to My Decks"
               >
                 <Check className="w-4 h-4" />
                 <span>Done</span>
               </button>
-            ) : standalone ? (
-              <AccountMenu />
             ) : (
-              <button
-                type="button"
-                onClick={handleClose}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm transition-colors cursor-pointer"
-                title="Save and play this deck"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>Play</span>
-              </button>
+              (standalone ? Boolean(onPlayDeck) : (view === 'editor' ? editorFormat === hostFormat : activeCategory === hostFormat) || (!isLiveGame && Boolean(onPlayDeck))) && (
+                <button
+                  type="button"
+                  onClick={handlePlay}
+                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors cursor-pointer"
+                  title={
+                    (view === 'editor' ? editorFormat : activeCategory) === 'us_states'
+                      ? 'Launch Invade the USA with this deck'
+                      : 'Launch Super Quiz Adventure with this deck'
+                  }
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>Play</span>
+                </button>
+              )
             )}
+            {standalone && <AccountMenu />}
             </>
             )}
           </div>
@@ -1919,7 +1996,6 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
             activeCategory={activeCategory}
             onCategoryChange={setActiveCategory}
             otherActiveBankId={otherActiveBankId}
-            hideCategoryTabs={true}
             onLoadOtherCategory={(d, fmt) => void handleLoadOtherCategory(d, fmt)}
             isLiveGame={isLiveGame}
             liveBoardQuestions={isLiveGame ? blocks.map(b => b.question) : undefined}
@@ -1927,7 +2003,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
             onPreparedShuffleChange={onPreparedShuffleChange}
             showStarterExamples={true}
             onLoad={handleLoadDeck}
-            onPlay={handleClose}
+            onPlay={activeCategory === hostFormat || (!isLiveGame && Boolean(onPlayDeck)) ? handlePlay : undefined}
             onEdit={handleEditDeck}
             onActiveDeckRemoved={() => handleActiveBankChange(undefined, undefined)}
           />

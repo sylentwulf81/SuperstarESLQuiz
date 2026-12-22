@@ -17,7 +17,7 @@ import { BlueShellSkipOverlay } from './components/BlueShellSkipOverlay';
 import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
 import { THEME_UI } from '@/shared/themeMeta';
 import { useStageScale } from '@/shared/hooks/useStageScale';
-import { GameQuestion, RewardCard, GameTheme, CharacterThemeId, RewardCardActionOptions, Team, BlockState, UNIFIED_MARIO_DECK_THEME } from '@/shared/types';
+import { GameQuestion, RewardCard, GameTheme, CharacterThemeId, DeckFormat, RewardCardActionOptions, Team, BlockState, UNIFIED_MARIO_DECK_THEME } from '@/shared/types';
 import { loadShowCatchUpNote, persistShowCatchUpNote } from './data/rewards';
 import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
 import { logGameSession } from '@/shared/profile/profileStore';
@@ -48,6 +48,7 @@ export interface MarioPartyQuizProps {
   characterTheme?: CharacterThemeId;
   onBackToConfigure?: () => void;
   onExitToLauncher: () => void;
+  onLaunchActivity?: (format: DeckFormat) => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
 }
@@ -57,6 +58,7 @@ export function MarioPartyQuiz({
   characterTheme = 'default',
   onBackToConfigure,
   onExitToLauncher,
+  onLaunchActivity,
   soundEnabled,
   onToggleSound,
 }: MarioPartyQuizProps) {
@@ -382,6 +384,7 @@ export function MarioPartyQuiz({
             onSaveCloud={async () => { await deck.handleManualSync(); }}
             onLoadCloud={async () => { await deck.handleManualLoad(); }}
             onClose={() => setIsCustomizerOpen(false)}
+            onPlayDeck={onLaunchActivity}
             onBackToLauncher={onExitToLauncher}
             showCatchUpNote={showCatchUpNote}
             onToggleCatchUpNote={handleToggleCatchUpNote}
