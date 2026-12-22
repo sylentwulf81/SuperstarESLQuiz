@@ -364,7 +364,7 @@ export const MarioStartupScreen: React.FC<MarioStartupScreenProps> = ({
               </div>
 
               {/* Theme Cards Row */}
-              <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+              <div className="shrink-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
                 {CHARACTER_THEME_LIST.map(themeOpt => {
                   const isSelected = characterTheme === themeOpt.id;
                   return (
@@ -383,7 +383,7 @@ export const MarioStartupScreen: React.FC<MarioStartupScreenProps> = ({
                           : 'border-white/15 hover:border-white/40 hover:bg-slate-800/60'
                       }`}
                     >
-                      <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 border border-white/20 bg-slate-900">
+                      <div className="w-12 h-12 xl:w-16 xl:h-16 rounded-xl overflow-hidden shrink-0 border border-white/20 bg-slate-900">
                         <img
                           src={themeOpt.previewImageUrl}
                           alt={`${themeOpt.label} theme preview`}

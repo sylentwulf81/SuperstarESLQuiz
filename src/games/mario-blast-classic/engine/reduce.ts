@@ -349,7 +349,7 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
         }
       } else if (event.outcome.kind === 'bust') {
         effects.push({ kind: 'sound', sound: 'nabbit' });
-        effects.push({ kind: 'toast', message: `🐰 Nabbit! 0 coins for ${drawingTeam.name}.` });
+        effects.push({ kind: 'toast', message: `${event.bustLabel ?? '🐰 Nabbit!'} 0 coins for ${drawingTeam.name}.` });
       }
       nextTeams = nextTeams.map(t =>
         t.id === drawingTeam.id ? { ...t, streak: t.streak + 1 } : t

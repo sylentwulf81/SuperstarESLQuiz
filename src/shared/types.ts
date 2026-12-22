@@ -10,7 +10,7 @@ export type CharacterId =
 export type GameTheme = 'christmas' | 'summer' | 'classic' | 'halloween' | 'alien_invasion';
 
 export type MarioMode = 'blast' | 'classic';
-export type CharacterThemeId = 'default' | 'summer' | 'winter' | 'halloween';
+export type CharacterThemeId = 'default' | 'summer' | 'winter' | 'halloween' | 'pokemon';
 export const UNIFIED_MARIO_DECK_THEME: GameTheme = 'classic';
 
 export interface CharacterInfo {

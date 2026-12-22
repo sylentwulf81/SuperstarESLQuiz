@@ -13,6 +13,7 @@ import {
   persistCharacterTheme,
   persistMarioMode,
 } from './characterThemes';
+import { getMysteryTheme } from '@/games/mario-party-quiz/data/revealArt';
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
 
@@ -55,6 +56,7 @@ describe('characterThemes', () => {
       total: 8,
       missing: ['peach'],
     });
+    expect(getCharacterThemeCoverage('pokemon').ready).toBe(0);
   });
 
   it('references only image files that actually exist under public/', () => {
@@ -64,6 +66,14 @@ describe('characterThemes', () => {
         const rel = url.replace(/^\/+/, '');
         const fullPath = path.join(PUBLIC_DIR, rel);
         expect(fs.existsSync(fullPath), `Asset does not exist on disk: ${fullPath}`).toBe(true);
+      }
+    }
+  });
+
+  it('references only Mystery Block art that exists under public/', () => {
+    for (const theme of CHARACTER_THEME_LIST) {
+      for (const url of Object.values(getMysteryTheme(theme.id).art)) {
+        expect(fs.existsSync(path.join(PUBLIC_DIR, url)), `Asset does not exist on disk: ${url}`).toBe(true);
       }
     }
   });

@@ -92,10 +92,10 @@ const MYSTERY_BLOCKS: RewardCard = {
   id: 'mystery_blocks',
   type: 'mystery_blocks',
   title: 'Mystery Blocks',
-  subtitle: 'Hit 1 of 3 ? Blocks!',
+  subtitle: 'Hit 1 of 5 ? Blocks!',
   coins: 0,
   description:
-    'Action Card! Choose 1 of 3 mystery blocks: Treasure (10–15 coins), 0 coins, or a Piranha Plant that ends the round!',
+    'Action Card! Choose 1 of 5 mystery blocks: treasure, gifts, another draw, 0 coins, or a round-ender!',
   iconName: 'BoxSelect',
   badgeColor: 'from-amber-500 via-yellow-600 to-orange-800 text-amber-50',
 };

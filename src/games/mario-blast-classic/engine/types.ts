@@ -44,7 +44,7 @@ export type ClassicEvent =
   | { type: 'PICK_SLOT'; slotIndex: number }
   | { type: 'RESOLVE_CARD'; card: RewardCard; options?: RewardCardActionOptions }
   | { type: 'SKIP_CARD_ACTION' }
-  | { type: 'RESOLVE_MYSTERY'; outcome: MysteryBlockOutcome; recipientTeamId?: string }
+  | { type: 'RESOLVE_MYSTERY'; outcome: MysteryBlockOutcome; recipientTeamId?: string; bustLabel?: string }
   | { type: 'RESOLVE_MUSHROOM'; coins: SuperMushroomOffer }
   | { type: 'END_ROUND'; reason?: RoundOverReason }
   | { type: 'CANCEL_EMPTY_ROUND' }

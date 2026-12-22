@@ -41,8 +41,50 @@ const REVEAL_ART_BY_TYPE: Partial<Record<RewardCardType, string>> = {
   boo_steal_5: ART.boo,
 };
 
-export const PIRANHA_REVEAL_ART = ART.piranha;
-export const NABBIT_REVEAL_ART = ART.nabbit;
+/** Mirrors the outcome kinds of the Classic Mystery Blocks. */
+type MysteryOutcomeKind =
+  | 'treasure'
+  | 'super_star'
+  | 'gift_all'
+  | 'gift_one'
+  | 'bust'
+  | 'piranha'
+  | 'draw_again';
+
+export interface MysteryTheme {
+  /** Picture per outcome. An outcome without one keeps its plain coloured card. */
+  art: Partial<Record<MysteryOutcomeKind, string>>;
+  /** Who takes the coins away: 0 coins, and 0 coins + round over. */
+  bust: { title: string; name: string; emoji: string };
+  piranha: { title: string; name: string; nameJa: string };
+  /** Show pictures uncropped (2:3 cards) instead of filling the full column. */
+  wholeArt?: boolean;
+}
+
+const MARIO_MYSTERY: MysteryTheme = {
+  art: { bust: ART.nabbit, piranha: ART.piranha },
+  bust: { title: 'NABBIT!', name: 'Nabbit', emoji: '🐰' },
+  piranha: { title: 'PIRANHA!', name: 'Piranha Plant', nameJa: 'パックンフラワー' },
+};
+
+const POKEMON_MYSTERY: MysteryTheme = {
+  art: {
+    bust: '/assets/themes/pokemon/mystery_nothing.jpg',
+    piranha: '/assets/themes/pokemon/mystery_nothing_round_over.jpg',
+    treasure: '/assets/themes/pokemon/mystery_treasure.jpg',
+    super_star: '/assets/themes/pokemon/mystery_treasure_round_over.jpg',
+    gift_one: '/assets/themes/pokemon/mystery_gift_one.jpg',
+    gift_all: '/assets/themes/pokemon/mystery_gift_everyone.jpg',
+    draw_again: '/assets/themes/pokemon/mystery_draw_again.jpg',
+  },
+  bust: { title: 'THIEVUL!', name: 'Thievul', emoji: '🦊' },
+  piranha: { title: 'CHARIZARD!', name: 'Charizard', nameJa: 'リザードン' },
+  wholeArt: true,
+};
+
+export function getMysteryTheme(theme: CharacterThemeId): MysteryTheme {
+  return theme === 'pokemon' ? POKEMON_MYSTERY : MARIO_MYSTERY;
+}
 
 export const TREASURE_BLOCK_BACKS = [
   '/assets/effects/treasureblock_red.jpeg',
@@ -85,7 +127,11 @@ const preloadedArt = new Map<string, HTMLImageElement>();
 /** Decode card art and team avatars once so flips do not wait on the network. */
 export function preloadRevealArt(characterTheme: CharacterThemeId = 'default') {
   if (typeof window === 'undefined') return;
-  const urls = [...ALL_REVEAL_URLS, ...getAllCharacterThemeArtUrls(characterTheme)];
+  const urls = [
+    ...ALL_REVEAL_URLS,
+    ...getAllCharacterThemeArtUrls(characterTheme),
+    ...Object.values(getMysteryTheme(characterTheme).art),
+  ];
   for (const src of urls) {
     if (preloadedArt.has(src)) continue;
     const img = new Image();

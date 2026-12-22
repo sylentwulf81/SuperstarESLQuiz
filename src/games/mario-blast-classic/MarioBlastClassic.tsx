@@ -26,7 +26,7 @@ import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
 import { logGameSession } from '@/shared/profile/profileStore';
 import { EngineEffect, afterPaint, playEngineSound } from '@/shared/engineFx';
 import { bgm } from '@/shared/utils/bgm';
-import { preloadRevealArt } from '@/games/mario-party-quiz/data/revealArt';
+import { preloadRevealArt, getMysteryTheme } from '@/games/mario-party-quiz/data/revealArt';
 import {
   createClassicState,
   reduceClassic,
@@ -263,8 +263,9 @@ export function MarioBlastClassic({
   const handleCancelEmptyRound =useCallback(() => dispatch({ type: 'CANCEL_EMPTY_ROUND' }), [dispatch]);
   const handleSkipCardAction = useCallback(() => dispatch({ type: 'SKIP_CARD_ACTION' }), [dispatch]);
   const handleResolveMystery = useCallback((outcome: MysteryBlockOutcome, recipientTeamId?: string) => {
-    dispatch({ type: 'RESOLVE_MYSTERY', outcome, recipientTeamId });
-  }, [dispatch]);
+    const { bust } = getMysteryTheme(characterTheme);
+    dispatch({ type: 'RESOLVE_MYSTERY', outcome, recipientTeamId, bustLabel: `${bust.emoji} ${bust.name}!` });
+  }, [dispatch, characterTheme]);
   const handleResolveMushroom = useCallback((coins: SuperMushroomOffer) => {
     dispatch({ type: 'RESOLVE_MUSHROOM', coins });
   }, [dispatch]);

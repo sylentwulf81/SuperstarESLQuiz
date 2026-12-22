@@ -3,6 +3,8 @@ import { motion } from 'motion/react';
 import { X, BookOpen, GraduationCap, Languages } from 'lucide-react';
 import { sounds } from '@/shared/utils/sound';
 import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
+import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
+import { getMysteryTheme } from '@/games/mario-party-quiz/data/revealArt';
 
 interface ClassicRulebookModalProps {
   onClose: () => void;
@@ -43,6 +45,7 @@ export const ClassicRulebookModal: React.FC<ClassicRulebookModalProps> = React.m
   useBodyScrollLock();
   const [lang, setLang] = useState<'en' | 'ja'>('en');
   const t = lang === 'ja' ? JA : EN;
+  const { piranha } = getMysteryTheme(useCharacterTheme());
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 bg-slate-950/80">
@@ -87,7 +90,9 @@ export const ClassicRulebookModal: React.FC<ClassicRulebookModalProps> = React.m
             </h3>
             <ol className="list-decimal pl-5 space-y-1.5 text-sm text-slate-100">
               {t.steps.map(step => (
-                <li key={step}>{step}</li>
+                <li key={step}>
+                  {step.replace('Piranha Plant', piranha.name).replace('パックンフラワー', piranha.nameJa)}
+                </li>
               ))}
             </ol>
           </section>

@@ -1711,7 +1711,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                             ? ? ?
                           </span>
                           <p className="font-mario text-xl sm:text-2xl text-amber-100 text-center">
-                            Pick 1 of 3 Mystery Blocks!
+                            Pick 1 of 5 Mystery Blocks!
                           </p>
                         </div>
                         <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">

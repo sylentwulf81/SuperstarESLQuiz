@@ -101,6 +101,18 @@ export const CHARACTER_THEMES: Record<CharacterThemeId, CharacterThemeConfig> = 
       yoshi: '/assets/characters/halloween/avatar_halloween_yoshi.jpeg',
     },
   },
+  pokemon: {
+    id: 'pokemon',
+    label: 'Pokemon',
+    shortLabel: 'Pokemon',
+    emoji: '⚡',
+    description: 'New Mystery Block art',
+    accentGradient: 'from-yellow-300 via-amber-400 to-red-500',
+    badgeClass: 'bg-yellow-400/20 text-yellow-100 border-yellow-300/50',
+    previewImageUrl: '/assets/themes/pokemon/mystery_gift_one.jpg',
+    // No team portraits yet: every character falls back to Default art
+    characterImages: {},
+  },
 };
 
 export const CHARACTER_THEME_LIST: CharacterThemeConfig[] = [
@@ -108,6 +120,7 @@ export const CHARACTER_THEME_LIST: CharacterThemeConfig[] = [
   CHARACTER_THEMES.summer,
   CHARACTER_THEMES.winter,
   CHARACTER_THEMES.halloween,
+  CHARACTER_THEMES.pokemon,
 ];
 
 const CHARACTER_THEME_STORAGE_KEY = 'superstar_mario_character_theme_v1';
