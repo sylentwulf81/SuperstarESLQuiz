@@ -1,8 +1,9 @@
-import { useCallback, useState, lazy, Suspense } from 'react';
+import { useCallback, useState, lazy, Suspense, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Toaster } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider } from '@/shared/context/AuthContext';
+import { ProfileNavProvider } from '@/shared/context/ProfileNavContext';
 import { sounds } from '@/shared/utils/sound';
 import { bgm } from '@/shared/utils/bgm';
 import { LauncherScreen } from '@/launcher/LauncherScreen';
@@ -12,6 +13,7 @@ const SUPER_MARIO_BLAST_MODULE: PlayableGameModule = 'mario-super-blast';
 const ALIEN_INVASION_MODULE: PlayableGameModule = 'alien-invasion';
 const PT_EPISODE_1_MODULE: PlayableGameModule = 'pt-episode-1';
 const STUDIO_MODULE = 'studio' as const;
+const PROFILE_MODULE = 'profile' as const;
 
 // Bolt Performance Optimization: Lazy-load game modules & modal to code-split large game assets
 // and decrease initial JavaScript payload for faster launcher initial page load (~70%+ reduction).
@@ -26,6 +28,9 @@ const PtEpisode1 = lazy(() =>
 );
 const StandaloneStudio = lazy(() =>
   import('@/studio/StandaloneStudio').then(m => ({ default: m.StandaloneStudio }))
+);
+const TeacherProfile = lazy(() =>
+  import('@/profile/TeacherProfile').then(m => ({ default: m.TeacherProfile }))
 );
 const RulebookModal = lazy(() =>
   import('@/games/mario-party-quiz/components/RulebookModal').then(m => ({ default: m.RulebookModal }))
@@ -43,6 +48,7 @@ function GameLoadingFallback() {
 type ShellSession =
   | { kind: 'launcher' }
   | { kind: typeof STUDIO_MODULE }
+  | { kind: typeof PROFILE_MODULE }
   | { kind: typeof SUPER_MARIO_BLAST_MODULE; initialOpenStudio?: boolean }
   | { kind: typeof ALIEN_INVASION_MODULE }
   | { kind: typeof PT_EPISODE_1_MODULE };
@@ -96,16 +102,27 @@ function AppShell() {
     setSession({ kind: STUDIO_MODULE });
   }, []);
 
-  if (session.kind === STUDIO_MODULE) {
-    return (
+  const handleOpenProfile = useCallback(() => {
+    bgm.pause();
+    sounds.playClick();
+    setSession({ kind: PROFILE_MODULE });
+  }, []);
+
+  let content: ReactNode;
+  if (session.kind === PROFILE_MODULE) {
+    content = (
+      <Suspense fallback={<GameLoadingFallback />}>
+        <TeacherProfile onExitToLauncher={exitToLauncher} />
+      </Suspense>
+    );
+  } else if (session.kind === STUDIO_MODULE) {
+    content = (
       <Suspense fallback={<GameLoadingFallback />}>
         <StandaloneStudio onExitToLauncher={exitToLauncher} />
       </Suspense>
     );
-  }
-
-  if (session.kind === SUPER_MARIO_BLAST_MODULE) {
-    return (
+  } else if (session.kind === SUPER_MARIO_BLAST_MODULE) {
+    content = (
       <Suspense fallback={<GameLoadingFallback />}>
         <SuperMarioBlast
           onExitToLauncher={exitToLauncher}
@@ -115,10 +132,8 @@ function AppShell() {
         />
       </Suspense>
     );
-  }
-
-  if (session.kind === ALIEN_INVASION_MODULE) {
-    return (
+  } else if (session.kind === ALIEN_INVASION_MODULE) {
+    content = (
       <Suspense fallback={<GameLoadingFallback />}>
         <AlienInvasion
           onExitToLauncher={exitToLauncher}
@@ -127,10 +142,8 @@ function AppShell() {
         />
       </Suspense>
     );
-  }
-
-  if (session.kind === PT_EPISODE_1_MODULE) {
-    return (
+  } else if (session.kind === PT_EPISODE_1_MODULE) {
+    content = (
       <Suspense fallback={<GameLoadingFallback />}>
         <PtEpisode1
           onExitToLauncher={exitToLauncher}
@@ -139,29 +152,35 @@ function AppShell() {
         />
       </Suspense>
     );
+  } else {
+    content = (
+      <>
+        <LauncherScreen
+          onLaunchGame={handleLaunchGame}
+          onOpenRulebook={() => setIsRulesModalOpen(true)}
+          onOpenStudio={handleOpenStudioFromLauncher}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
+        />
+        <AnimatePresence>
+          {isRulesModalOpen && (
+            <Suspense fallback={null}>
+              <RulebookModal
+                onClose={() => setIsRulesModalOpen(false)}
+                onTestCardInGame={() => undefined}
+                activeTeamName="Host"
+              />
+            </Suspense>
+          )}
+        </AnimatePresence>
+      </>
+    );
   }
 
   return (
-    <>
-      <LauncherScreen
-        onLaunchGame={handleLaunchGame}
-        onOpenRulebook={() => setIsRulesModalOpen(true)}
-        onOpenStudio={handleOpenStudioFromLauncher}
-        soundEnabled={soundEnabled}
-        onToggleSound={handleToggleSound}
-      />
-      <AnimatePresence>
-        {isRulesModalOpen && (
-          <Suspense fallback={null}>
-            <RulebookModal
-              onClose={() => setIsRulesModalOpen(false)}
-              onTestCardInGame={() => undefined}
-              activeTeamName="Host"
-            />
-          </Suspense>
-        )}
-      </AnimatePresence>
-    </>
+    <ProfileNavProvider onOpenProfile={handleOpenProfile}>
+      {content}
+    </ProfileNavProvider>
   );
 }
 

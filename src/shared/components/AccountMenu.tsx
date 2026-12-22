@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { User, LogIn, LogOut, Cloud, RefreshCw, Sparkles, Check, ExternalLink } from 'lucide-react';
 import { Avatar, AvatarImage, AvatarFallback } from '@/shared/components/ui/avatar';
 import { useAuth } from '@/shared/context/AuthContext';
+import { useProfileNav } from '@/shared/context/ProfileNavContext';
 import { sounds } from '@/shared/utils/sound';
 
 interface AccountMenuProps {
@@ -11,6 +12,7 @@ interface AccountMenuProps {
 
 export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManualLoad }) => {
   const { user, isLoggedIn, driveConnected, driveFolderUrl, syncStatus, lastSyncedAt, loginWithGoogle, reconnectDrive, logout } = useAuth();
+  const profileNav = useProfileNav();
   const [isOpen, setIsOpen] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -226,7 +228,21 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                 )}
               </div>
 
-              <div className="pt-2 border-t border-white/10">
+              <div className="pt-2 border-t border-white/10 space-y-1.5">
+                {profileNav && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      setIsOpen(false);
+                      profileNav.openProfile();
+                    }}
+                    className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-100 font-semibold text-xs rounded-xl border border-indigo-400/40 transition-all cursor-pointer"
+                  >
+                    <User className="w-3.5 h-3.5 text-amber-300" />
+                    <span>My Profile &amp; Game History</span>
+                  </button>
+                )}
                 <button
                   onClick={handleSignOut}
                   className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-slate-800/80 hover:bg-red-950/60 text-slate-300 hover:text-red-300 font-semibold text-xs rounded-xl border border-white/15 transition-all cursor-pointer"
@@ -285,6 +301,21 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                 </svg>
                 <span>{isSigningIn ? 'Signing In...' : 'Sign In with Google'}</span>
               </button>
+
+              {profileNav && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playClick();
+                    setIsOpen(false);
+                    profileNav.openProfile();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-indigo-600/25 hover:bg-indigo-600/45 text-indigo-100 font-semibold text-xs rounded-xl border border-indigo-400/35 transition-all cursor-pointer"
+                >
+                  <User className="w-3.5 h-3.5 text-amber-300" />
+                  <span>My Profile &amp; Game History</span>
+                </button>
+              )}
             </div>
           )}
         </div>
