@@ -11,6 +11,7 @@ import { LauncherGame, PlayableGameModule } from '@/launcher/catalog';
 const SUPER_MARIO_BLAST_MODULE: PlayableGameModule = 'mario-super-blast';
 const ALIEN_INVASION_MODULE: PlayableGameModule = 'alien-invasion';
 const PT_EPISODE_1_MODULE: PlayableGameModule = 'pt-episode-1';
+const STUDIO_MODULE = 'studio' as const;
 
 // Bolt Performance Optimization: Lazy-load game modules & modal to code-split large game assets
 // and decrease initial JavaScript payload for faster launcher initial page load (~70%+ reduction).
@@ -22,6 +23,9 @@ const AlienInvasion = lazy(() =>
 );
 const PtEpisode1 = lazy(() =>
   import('@/games/pt-episode-1').then(m => ({ default: m.PtEpisode1 }))
+);
+const StandaloneStudio = lazy(() =>
+  import('@/studio/StandaloneStudio').then(m => ({ default: m.StandaloneStudio }))
 );
 const RulebookModal = lazy(() =>
   import('@/games/mario-party-quiz/components/RulebookModal').then(m => ({ default: m.RulebookModal }))
@@ -38,6 +42,7 @@ function GameLoadingFallback() {
 
 type ShellSession =
   | { kind: 'launcher' }
+  | { kind: typeof STUDIO_MODULE }
   | { kind: typeof SUPER_MARIO_BLAST_MODULE; initialOpenStudio?: boolean }
   | { kind: typeof ALIEN_INVASION_MODULE }
   | { kind: typeof PT_EPISODE_1_MODULE };
@@ -84,12 +89,20 @@ function AppShell() {
     }
   }, []);
 
-  // The Studio edits the shared Mario deck, so open it inside Super Mario Blast
+  // Open standalone Question Studio (returning cleanly to the Activity Library on Back)
   const handleOpenStudioFromLauncher = useCallback(() => {
     bgm.pause();
     sounds.playClick();
-    setSession({ kind: SUPER_MARIO_BLAST_MODULE, initialOpenStudio: true });
+    setSession({ kind: STUDIO_MODULE });
   }, []);
+
+  if (session.kind === STUDIO_MODULE) {
+    return (
+      <Suspense fallback={<GameLoadingFallback />}>
+        <StandaloneStudio onExitToLauncher={exitToLauncher} />
+      </Suspense>
+    );
+  }
 
   if (session.kind === SUPER_MARIO_BLAST_MODULE) {
     return (

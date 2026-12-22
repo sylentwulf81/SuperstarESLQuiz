@@ -60,6 +60,8 @@ interface MyDecksPanelProps {
   onCategoryChange: (category: DeckFormat) => void;
   /** Active deck ID for the other category (non-host). */
   otherActiveBankId?: string;
+  /** Hide the category switcher tabs when the user already picked a game container card. */
+  hideCategoryTabs?: boolean;
   /** Set a deck as active for the other category without touching the host board. */
   onLoadOtherCategory?: (deck: QuestionBank, targetFormat: DeckFormat) => void;
   /** Optional built-in deck for the current theme so users can copy or reload it. */
@@ -100,6 +102,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   activeCategory,
   onCategoryChange,
   otherActiveBankId,
+  hideCategoryTabs = false,
   onLoadOtherCategory,
   builtInDeck,
   isLiveGame = false,
@@ -535,7 +538,8 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         </div>
       </div>
 
-      {/* Category Switcher Tabs */}
+      {/* Category Switcher Tabs (hidden when opened inside a single game container card) */}
+      {!hideCategoryTabs && (
       <div className="px-5 py-2.5 bg-slate-950/60 border-b border-white/10 flex flex-wrap items-center gap-2 shrink-0" role="tablist" aria-label="Deck categories">
         <button
           id="studio-category-blocks-tab"
@@ -587,6 +591,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
           </span>
         </button>
       </div>
+      )}
 
       <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
         {!isLoggedIn && (

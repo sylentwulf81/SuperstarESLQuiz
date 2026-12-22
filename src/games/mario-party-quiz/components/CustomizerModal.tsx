@@ -57,7 +57,7 @@ import { DEFAULT_CLASSIC_LESSON_GOAL } from '@/games/mario-blast-classic/data/cl
 import { legacySlashesToMarks } from '@/shared/markedPrompt';
 import { PromptMarkField } from './PromptMarkField';
 import { MyDecksPanel } from '@/shared/decks/MyDecksPanel';
-import { Deck, normalizeQuestionSync, persistDeck, saveWorkingDeckLocal } from '@/shared/decks/deckLibrary';
+import { Deck, loadAllLocalDecks, normalizeQuestionSync, persistDeck, saveWorkingDeckLocal } from '@/shared/decks/deckLibrary';
 import { adaptQuestionsToUsStates, getDeckFormat, getFormatForTheme } from '@/shared/decks/deckFormat';
 import { QuestionBank } from '@/games/mario-blast-classic/data/questionBanks';
 import { ExportPdfModal } from '@/shared/components/ExportPdfModal';
@@ -97,7 +97,41 @@ interface CustomizerModalProps {
   onActiveBankChange?: (bankId?: string, bankName?: string) => void;
   isLiveGame?: boolean;
   onPreparedShuffleChange?: () => void;
+  /** Opened directly from the Activity Library launcher rather than from inside a game. */
+  standalone?: boolean;
 }
+
+const STUDIO_GAME_CARDS: {
+  format: DeckFormat;
+  title: string;
+  subtitle: string;
+  description: string;
+  image: string;
+  badge: string;
+  borderHover: string;
+  accentText: string;
+}[] = [
+  {
+    format: 'blocks',
+    title: 'Super Quiz Adventure',
+    subtitle: 'Blast & Classic Modes',
+    description: 'Create and manage numbered question blocks for both Turn-Based Blast and Classic Live Race.',
+    image: '/assets/boxart/boxart_superquizclassic.jpeg',
+    badge: 'Numbered Blocks',
+    borderHover: 'hover:border-amber-400/80 hover:shadow-[0_0_28px_rgba(245,158,11,0.28)]',
+    accentText: 'text-amber-300',
+  },
+  {
+    format: 'us_states',
+    title: 'Invade the USA',
+    subtitle: '50-State Map Takeover',
+    description: 'Create and manage 50-state US conquest question sets with state-labeled PDF exports.',
+    image: '/assets/boxart/boxart_invadetheusa.jpeg',
+    badge: '50 US States',
+    borderHover: 'hover:border-fuchsia-400/80 hover:shadow-[0_0_28px_rgba(217,70,239,0.28)]',
+    accentText: 'text-fuchsia-300',
+  },
+];
 
 type BlockFilter = 'all' | 'filled' | 'empty';
 
@@ -134,6 +168,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
   onActiveBankChange,
   isLiveGame = false,
   onPreparedShuffleChange,
+  standalone = false,
 }) {
   useBodyScrollLock();
   const effectiveMode: MarioMode = mode ?? (theme === 'classic' ? 'classic' : 'blast');
@@ -164,8 +199,29 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
     onActiveBankChange?.(id, name);
   }, [onActiveBankChange]);
 
-  // The Studio opens on My Decks; Edit (or a new question set) opens the Question Editor
-  const [view, setView] = useState<'decks' | 'editor'>('decks');
+  // Standalone Studio opens on Game Cards so each game's question banks are containerized;
+  // in-game Studio opens straight on that game's My Decks list.
+  const [view, setView] = useState<'games' | 'decks' | 'editor'>(standalone ? 'games' : 'decks');
+  const [gameDeckCounts, setGameDeckCounts] = useState<Record<DeckFormat, number>>({
+    blocks: 0,
+    us_states: 0,
+  });
+
+  useEffect(() => {
+    if (view !== 'games') return;
+    let active = true;
+    void loadAllLocalDecks().then(all => {
+      if (!active) return;
+      const counts: Record<DeckFormat, number> = { blocks: 0, us_states: 0 };
+      for (const d of all) {
+        counts[getDeckFormat(d)] = (counts[getDeckFormat(d)] ?? 0) + 1;
+      }
+      setGameDeckCounts(counts);
+    });
+    return () => {
+      active = false;
+    };
+  }, [view]);
   // Deck open in the Question Editor; its questions and details autosave back into it
   const [editingDeck, setEditingDeck] = useState<Deck | null>(null);
   const editorFormat: DeckFormat = editingDeck ? getDeckFormat(editingDeck) : hostFormat;
@@ -1429,24 +1485,49 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                 <ArrowLeft className="w-4 h-4" />
                 <span className="hidden sm:inline">My Decks</span>
               </button>
+            ) : view === 'decks' && standalone ? (
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  setView('games');
+                }}
+                className="flex items-center gap-1.5 pl-2 pr-3 py-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 text-sm font-semibold transition-colors cursor-pointer shrink-0"
+                title="Back to all game question banks"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span className="hidden sm:inline">All Games</span>
+              </button>
             ) : (
               <button
                 type="button"
                 onClick={handleClose}
                 className="flex items-center gap-1.5 pl-2 pr-3 py-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 text-sm font-semibold transition-colors cursor-pointer shrink-0"
-                title="Go back to the game"
+                title={standalone ? 'Go back to Activity Library' : 'Go back to the game'}
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">Back to game</span>
+                <span className="hidden sm:inline">{standalone ? 'Activity Library' : 'Back to game'}</span>
               </button>
             )}
             <div className="min-w-0 leading-tight">
               <h2 className="text-lg font-bold text-white truncate">
-                {view === 'editor' ? 'Question Editor' : 'Question Studio'}
+                {view === 'editor'
+                  ? 'Question Editor'
+                  : view === 'games'
+                  ? 'Question Studio'
+                  : activeCategory === 'us_states'
+                  ? 'Invade the USA — Question Bank'
+                  : 'Super Quiz Adventure — Question Bank'}
               </h2>
               <p className="text-xs text-slate-400 truncate">
                 {view === 'editor'
                   ? editingDeck?.name
+                  : view === 'games'
+                  ? 'Choose a game to manage its question banks'
+                  : standalone
+                  ? activeCategory === 'us_states'
+                    ? '50-State US Map Takeover decks'
+                    : 'Blast & Classic classroom decks'
                   : `Playing: ${currentActiveBankName || 'built-in questions'} · ${activityLabel || (effectiveMode === 'blast' ? 'Blast' : 'Classic')}`}
               </p>
             </div>
@@ -1750,7 +1831,78 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
         </AnimatePresence>
 
         {/* Main Body */}
-        {view === 'decks' ? (
+        {view === 'games' ? (
+          <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-8 flex flex-col">
+            <div className="max-w-5xl w-full mx-auto space-y-6">
+              <div>
+                <h3 className="text-xl sm:text-2xl font-bold text-white">
+                  Game Question Banks
+                </h3>
+                <p className="text-sm text-slate-400 mt-1">
+                  Pick a game below to open and manage only that game&apos;s question decks.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {STUDIO_GAME_CARDS.map(card => {
+                  const deckCount = gameDeckCounts[card.format] ?? 0;
+                  return (
+                    <button
+                      key={card.format}
+                      type="button"
+                      onClick={() => {
+                        sounds.playPop();
+                        setActiveCategory(card.format);
+                        setView('decks');
+                      }}
+                      className={`group text-left rounded-3xl overflow-hidden bg-slate-950/80 border-2 border-white/15 transition-all cursor-pointer flex flex-col shadow-xl ${card.borderHover}`}
+                    >
+                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900">
+                        <img
+                          src={card.image}
+                          alt={card.title}
+                          className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/30 to-transparent" />
+                        <div className="absolute top-3 left-3 flex items-center gap-2">
+                          <span className="px-2.5 py-1 rounded-full bg-black/70 border border-white/20 text-[0.6875rem] font-bold uppercase tracking-wider text-white">
+                            {card.badge}
+                          </span>
+                        </div>
+                        <div className="absolute top-3 right-3">
+                          <span className="px-2.5 py-1 rounded-full bg-black/75 border border-white/20 text-xs font-bold text-amber-200">
+                            {deckCount} {deckCount === 1 ? 'deck' : 'decks'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        <div>
+                          <span className={`text-xs font-bold uppercase tracking-wider ${card.accentText}`}>
+                            {card.subtitle}
+                          </span>
+                          <h4 className="font-mario text-xl sm:text-2xl text-white mt-0.5">
+                            {card.title}
+                          </h4>
+                          <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">
+                            {card.description}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-3 border-t border-white/10">
+                          <span className="text-sm font-bold text-white group-hover:text-amber-200 transition-colors">
+                            Open Question Bank
+                          </span>
+                          <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-amber-300 group-hover:translate-x-0.5 transition-all" />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : view === 'decks' ? (
           <MyDecksPanel
             activeBankId={currentActiveBankId}
             theme={theme}
@@ -1758,6 +1910,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
             activeCategory={activeCategory}
             onCategoryChange={setActiveCategory}
             otherActiveBankId={otherActiveBankId}
+            hideCategoryTabs={standalone}
             onLoadOtherCategory={(d, fmt) => void handleLoadOtherCategory(d, fmt)}
             isLiveGame={isLiveGame}
             liveBoardQuestions={isLiveGame ? blocks.map(b => b.question) : undefined}
