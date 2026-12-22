@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CharacterId, CharacterThemeId } from '@/shared/types';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
-import { getCharacterArtUrl } from '@/shared/characterThemes';
+import { getCharacterArtUrl, getCharacterIdentity } from '@/shared/characterThemes';
 import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { TeamEmblem } from './TeamEmblems';
 
@@ -75,7 +75,7 @@ export const TeamAvatar = React.memo(function TeamAvatar({
       {activeImageUrl && !imgError ? (
         <img
           src={activeImageUrl}
-          alt={char?.name || 'Team Emblem'}
+          alt={char ? getCharacterIdentity(characterId, effectiveTheme).name : 'Team Emblem'}
           onError={() => setImgError(true)}
           referrerPolicy="no-referrer"
           className={`w-full h-full ${isSvg ? 'object-contain' : 'object-cover object-center'} select-none pointer-events-none`}

@@ -5,7 +5,7 @@ import {
   BookOpen, ArrowLeft, Settings2, Star, Calculator, Sparkles, Eye, Check, Zap
 } from 'lucide-react';
 import { CharacterId, CharacterInfo, CharacterThemeId, GameTheme, MarioMode, Team } from '@/shared/types';
-import { getCharacterArtUrl, getCharacterTheme } from '@/shared/characterThemes';
+import { getCharacterArtUrl, getCharacterIdentity, getCharacterTheme } from '@/shared/characterThemes';
 import { THEME_UI } from '@/shared/themeMeta';
 import { CHARACTERS, CHARACTER_LIST } from '@/games/mario-party-quiz/data/characters';
 import { sounds } from '@/shared/utils/sound';
@@ -182,7 +182,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
       const char = slotIdx !== -1 ? shuffledChars[slotIdx] : shuffledChars.find(c => !usedCharIds.has(c.id)) || shuffledChars[t - 1];
       usedCharIds.add(char.id);
 
-      const teamName = (customTeamNames[t] || '').trim() || char.name;
+      const teamName = (customTeamNames[t] || '').trim() || getCharacterIdentity(char.id, effectiveCharTheme).name;
 
       teams.push({
         id: `team_${char.id}`,
@@ -200,7 +200,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
     }
 
     onStartGame(teams, 0);
-  }, [teamCount, slotAssignments, shuffledChars, customTeamNames, onStartGame]);
+  }, [teamCount, slotAssignments, shuffledChars, customTeamNames, onStartGame, effectiveCharTheme]);
 
   return (
     <div className="w-full flex-1 min-h-0 overflow-y-auto p-2 sm:p-3 md:p-4 flex flex-col items-center">
@@ -482,7 +482,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                           </div>
 
                           <h4 className="font-mario text-[clamp(1rem,min(13cqw,12cqh),2rem)] text-white text-shadow-mario leading-tight truncate max-w-full px-1 z-10 shrink-0">
-                            {char.name}
+                            {getCharacterIdentity(char.id, effectiveCharTheme).name}
                           </h4>
                         </div>
                       </motion.div>
@@ -569,7 +569,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                 return revealArtUrl ? (
                   <img
                     src={revealArtUrl}
-                    alt={celebrationChar.char.name}
+                    alt={getCharacterIdentity(celebrationChar.char.id, effectiveCharTheme).name}
                     className="mt-8 w-56 h-56 sm:w-64 sm:h-64 aspect-square object-cover rounded-2xl border-4 border-white shadow-2xl ring-4 ring-yellow-300"
                   />
                 ) : (
@@ -589,11 +589,11 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                 animate={{ scale: 1 }}
                 className="mt-4 font-mario text-3xl sm:text-5xl text-white text-shadow-mario tracking-wide"
               >
-                {celebrationChar.char.name.toUpperCase()}!
+                {getCharacterIdentity(celebrationChar.char.id, effectiveCharTheme).name.toUpperCase()}!
               </motion.h2>
 
               <p className="mt-2 text-sm sm:text-base font-bold text-yellow-100 italic bg-black/40 px-4 py-1.5 rounded-2xl border border-white/20">
-                "{celebrationChar.char.catchphrase}"
+                "{getCharacterIdentity(celebrationChar.char.id, effectiveCharTheme).catchphrase}"
               </p>
 
               {/* Optional inline custom team name editor */}
@@ -603,12 +603,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = React.memo(function Setup
                 </label>
                 <input
                   type="text"
-                  value={customTeamNames[celebrationChar.teamNum] ?? celebrationChar.char.name}
+                  value={customTeamNames[celebrationChar.teamNum] ?? getCharacterIdentity(celebrationChar.char.id, effectiveCharTheme).name}
                   onChange={(e) => {
                     const val = e.target.value;
                     setCustomTeamNames(prev => ({ ...prev, [celebrationChar.teamNum]: val }));
                   }}
-                  placeholder={celebrationChar.char.name}
+                  placeholder={getCharacterIdentity(celebrationChar.char.id, effectiveCharTheme).name}
                   className="w-full bg-slate-900 border border-white/30 rounded-xl px-3 py-1.5 text-xs text-white text-center font-bold focus:outline-none focus:ring-2 focus:ring-yellow-400"
                 />
               </div>

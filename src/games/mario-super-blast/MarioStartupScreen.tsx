@@ -22,6 +22,7 @@ import {
 import {
   CHARACTER_THEME_LIST,
   getCharacterThemeCoverage,
+  getCharacterIdentity,
 } from '@/shared/characterThemes';
 import { CHARACTER_LIST } from '@/games/mario-party-quiz/data/characters';
 import { ThemedBackdrop } from '@/games/mario-party-quiz/components/ThemedBackdrop';
@@ -426,7 +427,7 @@ export const MarioStartupScreen: React.FC<MarioStartupScreenProps> = ({
                         className="w-[clamp(4rem,min(72cqw,76cqh),13rem)] h-[clamp(4rem,min(72cqw,76cqh),13rem)] rounded-2xl sm:rounded-3xl ring-2 ring-white/40 shadow-xl shrink-0"
                       />
                       <span className="font-mario text-[clamp(0.75rem,min(10cqw,11cqh),1.15rem)] tracking-wide text-slate-100 text-shadow-mario truncate max-w-full shrink-0 leading-none">
-                        {char.name}
+                        {getCharacterIdentity(char.id, characterTheme).name}
                       </span>
                     </div>
                   ))}

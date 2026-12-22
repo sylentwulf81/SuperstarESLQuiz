@@ -3,6 +3,8 @@ import { motion } from 'motion/react';
 import confetti from 'canvas-confetti';
 import { Trophy, Crown, RotateCcw, X, Medal, Library } from 'lucide-react';
 import { Team } from '@/shared/types';
+import { getCharacterIdentity, getCharacterTheme } from '@/shared/characterThemes';
+import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
 import { sounds } from '@/shared/utils/sound';
 import { MarioCoin } from '@/shared/components/MarioCoin';
@@ -35,7 +37,13 @@ export const SuperstarModal = React.memo(function SuperstarModal({
   );
   const winner = sortedTeams[0] || teams[0];
   const charInfo = CHARACTERS[winner.characterId];
-  const victoryArt = charInfo.victoryImageUrl;
+  const themeId = useCharacterTheme();
+  const theme = getCharacterTheme(themeId);
+  const identity = getCharacterIdentity(winner.characterId, themeId);
+  const victoryArt = identity.victoryImageUrl;
+  // Pictures for a swapped cast are composed with the character on the left
+  const textBesideArt = Boolean(theme.crew);
+  const tieArt = theme.tieImageUrl;
   // Every team sharing the top score is a Superstar
   const coWinners = sortedTeams.filter(team => team.coins === winner.coins);
   const isTie = coWinners.length > 1;
@@ -93,23 +101,38 @@ export const SuperstarModal = React.memo(function SuperstarModal({
           </button>
 
           {isTie ? (
-            <div className="p-6 sm:p-8 relative overflow-hidden bg-gradient-to-b from-amber-900/80 to-slate-900">
+            <div className={`relative overflow-hidden ${
+              tieArt
+                ? 'flex items-center justify-center py-4 min-h-[min(31.5rem,56vh,52vw)]'
+                : 'p-6 sm:p-8 bg-gradient-to-b from-amber-900/80 to-slate-900'
+            }`}>
+              {tieArt && (
+                <img
+                  src={tieArt}
+                  alt=""
+                  className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
+                  decoding="async"
+                />
+              )}
+              <div className={tieArt ? 'relative w-[60%] rounded-3xl bg-slate-950/55 px-3 py-3' : 'relative'}>
               <h2 className="font-mario text-3xl sm:text-5xl text-yellow-300 text-shadow-gold tracking-wide">
                 IT&rsquo;S A TIE!
               </h2>
               <p className="text-indigo-100 text-sm sm:text-base font-bold mt-1">
                 {coWinners.length} teams are Superstars!
               </p>
-              <div className="flex flex-wrap items-start justify-center gap-4 sm:gap-6 mt-5">
+              <div className={`flex flex-wrap items-start justify-center mt-4 ${tieArt ? 'gap-2 sm:gap-3' : 'gap-4 sm:gap-6'}`}>
                 {coWinners.map(team => (
-                  <div key={team.id} className="flex flex-col items-center gap-2 w-32 sm:w-40">
+                  <div key={team.id} className={`flex flex-col items-center gap-2 ${tieArt ? 'w-20 sm:w-28' : 'w-32 sm:w-40'}`}>
                     <TeamAvatar
                       characterId={team.characterId}
                       size="2xl"
                       customUrl={team.customImageUrl}
-                      className="w-24 h-24 sm:w-32 sm:h-32 shadow-2xl ring-4 ring-yellow-400 rounded-3xl"
+                      className={`shadow-2xl ring-4 ring-yellow-400 rounded-3xl ${
+                        !tieArt ? 'w-24 h-24 sm:w-32 sm:h-32' : coWinners.length > 4 ? 'w-14 h-14 sm:w-16 sm:h-16' : 'w-16 h-16 sm:w-24 sm:h-24'
+                      }`}
                     />
-                    <span className="font-mario text-lg sm:text-2xl text-white text-shadow-mario uppercase leading-tight">
+                    <span className={`w-full break-words font-mario text-white text-shadow-mario uppercase leading-tight ${tieArt ? 'text-sm sm:text-lg' : 'text-lg sm:text-2xl'}`}>
                       {team.name}
                     </span>
                   </div>
@@ -125,25 +148,56 @@ export const SuperstarModal = React.memo(function SuperstarModal({
                   {winner.coins} COINS EACH
                 </span>
               </div>
+              </div>
+            </div>
+          ) : victoryArt && textBesideArt ? (
+            <div className="@container relative w-full aspect-video max-h-[56vh] bg-black/30">
+              <img
+                src={victoryArt}
+                alt={`${identity.name} Superstar celebration`}
+                className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
+                decoding="async"
+              />
+              <div className="absolute inset-y-0 right-0 w-[60%] flex flex-col items-center justify-center gap-[1cqw] px-[2cqw] bg-gradient-to-l from-slate-950/75 via-slate-950/55 to-transparent">
+                <h1 className="font-mario text-[7cqw] leading-tight max-w-full break-words text-white text-shadow-mario tracking-wider uppercase drop-shadow-2xl">
+                  {winner.name}
+                </h1>
+                <h2 className="font-mario text-[3.6cqw] leading-tight text-yellow-300 text-shadow-gold tracking-wide">
+                  YOU ARE THE SUPERSTAR!
+                </h2>
+                <p className="text-indigo-100 text-[2cqw] font-bold italic">
+                  &ldquo;{identity.catchphrase}&rdquo;
+                </p>
+                <div className={`inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl border mt-[1cqw] shadow-inner ${
+                  winner.coins < 0
+                    ? 'bg-red-950/90 border-red-500/80 shadow-[0_0_20px_rgba(239,68,68,0.4)]'
+                    : 'bg-slate-800/90 border-yellow-300/60 glass-glow-gold'
+                }`}>
+                  <MarioCoin size="xl" animated />
+                  <span className={`font-mario text-[4.5cqw] ${winner.coins < 0 ? 'text-red-500' : 'text-yellow-300 text-shadow-gold'}`}>
+                    {winner.coins} COINS
+                  </span>
+                </div>
+              </div>
             </div>
           ) : victoryArt ? (
             <div className="relative w-full aspect-[4/3] sm:aspect-[1024/764] max-h-[42vh] sm:max-h-[48vh] bg-black/30">
               <img
                 src={victoryArt}
-                alt={`${charInfo.name} Superstar celebration`}
+                alt={`${identity.name} Superstar celebration`}
                 className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
                 decoding="async"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6 space-y-2">
                 <h1 className="font-mario text-3xl sm:text-5xl text-white text-shadow-mario tracking-wider uppercase drop-shadow-2xl">
-                  {charInfo.name}
+                  {winner.name}
                 </h1>
                 <h2 className="font-mario text-xl sm:text-3xl text-yellow-300 text-shadow-gold tracking-wide">
                   YOU ARE THE SUPERSTAR!
                 </h2>
                 <p className="text-indigo-100 text-sm sm:text-base font-bold italic">
-                  &ldquo;{charInfo.catchphrase}&rdquo;
+                  &ldquo;{identity.catchphrase}&rdquo;
                 </p>
                 <div className={`inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl border mt-1 shadow-inner ${
                   winner.coins < 0
@@ -175,14 +229,14 @@ export const SuperstarModal = React.memo(function SuperstarModal({
               </div>
 
               <h1 className="font-mario text-4xl sm:text-6xl text-white text-shadow-mario tracking-wider uppercase drop-shadow-2xl">
-                {charInfo.name}
+                {winner.name}
               </h1>
               <h2 className="font-mario text-2xl sm:text-4xl text-yellow-300 text-shadow-gold mt-1 tracking-wide">
                 YOU ARE THE SUPERSTAR!
               </h2>
 
               <p className="text-indigo-100 text-sm sm:text-base font-bold italic mt-2">
-                &ldquo;{charInfo.catchphrase}&rdquo;
+                &ldquo;{identity.catchphrase}&rdquo;
               </p>
 
               <div className={`inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl border mt-4 shadow-inner ${

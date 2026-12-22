@@ -7,6 +7,7 @@ import {
   CHARACTER_THEME_LIST,
   getAllCharacterThemeArtUrls,
   getCharacterArtUrl,
+  getCharacterIdentity,
   getCharacterThemeCoverage,
   loadSavedCharacterTheme,
   loadSavedMarioMode,
@@ -56,7 +57,7 @@ describe('characterThemes', () => {
       total: 8,
       missing: ['peach'],
     });
-    expect(getCharacterThemeCoverage('pokemon').ready).toBe(0);
+    expect(getCharacterThemeCoverage('pokemon')).toEqual({ ready: 8, total: 8, missing: [] });
   });
 
   it('references only image files that actually exist under public/', () => {
@@ -67,6 +68,29 @@ describe('characterThemes', () => {
         const fullPath = path.join(PUBLIC_DIR, rel);
         expect(fs.existsSync(fullPath), `Asset does not exist on disk: ${fullPath}`).toBe(true);
       }
+    }
+  });
+
+  it('renames the crew only in themes that swap the whole cast', () => {
+    expect(getCharacterIdentity('mario', 'pokemon').name).toBe('Charmander');
+    expect(getCharacterIdentity('mario', 'pokemon').victoryImageUrl).toContain('pokemon/victory_charmander');
+    // Every Pokemon has its own, so the original cast's winner art never shows
+    for (const charId of ALL_CHARACTER_IDS) {
+      expect(getCharacterIdentity(charId, 'pokemon').victoryImageUrl, charId).toContain('/themes/pokemon/victory_');
+    }
+    expect(getCharacterIdentity('mario', 'winter').name).toBe('Mario');
+    expect(getCharacterIdentity('mario', 'winter').victoryImageUrl).toBeTruthy();
+    for (const charId of ALL_CHARACTER_IDS) {
+      expect(getCharacterIdentity(charId, 'pokemon').name).not.toBe(getCharacterIdentity(charId, 'default').name);
+    }
+  });
+
+  it('references only winner and tie pictures that exist under public/', () => {
+    const { crew = {}, tieImageUrl } = CHARACTER_THEMES.pokemon;
+    const urls = [tieImageUrl, ...Object.values(crew).map(member => member.victoryImageUrl)].filter(Boolean) as string[];
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) {
+      expect(fs.existsSync(path.join(PUBLIC_DIR, url)), url).toBe(true);
     }
   });
 

@@ -11,6 +11,10 @@ export interface CharacterThemeConfig {
   badgeClass: string;
   previewImageUrl: string;
   characterImages: Partial<Record<CharacterId, string>>;
+  /** For themes that swap the whole cast: who stands in for each team slot. */
+  crew?: Partial<Record<CharacterId, { name: string; catchphrase: string; victoryImageUrl?: string }>>;
+  /** Winner-screen picture for a tie. Its middle is left clear for the tied teams. */
+  tieImageUrl?: string;
 }
 
 export const ALL_CHARACTER_IDS: readonly CharacterId[] = [
@@ -106,12 +110,33 @@ export const CHARACTER_THEMES: Record<CharacterThemeId, CharacterThemeConfig> = 
     label: 'Pokemon',
     shortLabel: 'Pokemon',
     emoji: '⚡',
-    description: 'New Mystery Block art',
+    description: 'Pokemon teams & Mystery Blocks',
     accentGradient: 'from-yellow-300 via-amber-400 to-red-500',
     badgeClass: 'bg-yellow-400/20 text-yellow-100 border-yellow-300/50',
-    previewImageUrl: '/assets/themes/pokemon/mystery_gift_one.jpg',
-    // No team portraits yet: every character falls back to Default art
-    characterImages: {},
+    previewImageUrl: '/assets/themes/pokemon/team_pikachu.jpg',
+    // Slots keep their Mario ids (and team colours); only the picture and name change
+    characterImages: {
+      yoshi: '/assets/themes/pokemon/team_bulbasaur.jpg',
+      mario: '/assets/themes/pokemon/team_charmander.jpg',
+      peach: '/assets/themes/pokemon/team_jigglypuff.jpg',
+      daisy: '/assets/themes/pokemon/team_pikachu.jpg',
+      donkey_kong: '/assets/themes/pokemon/team_eevee.jpg',
+      luigi: '/assets/themes/pokemon/team_treecko.jpg',
+      rosalina: '/assets/themes/pokemon/team_squirtle.jpg',
+      toad: '/assets/themes/pokemon/team_togepi.jpg',
+    },
+    tieImageUrl: '/assets/themes/pokemon/tie.jpg',
+    // Winner pictures keep the Pokemon on the left, so the text goes on the right
+    crew: {
+      yoshi: { name: 'Bulbasaur', catchphrase: 'Bulba, bulbasaur!', victoryImageUrl: '/assets/themes/pokemon/victory_bulbasaur.jpg' },
+      mario: { name: 'Charmander', catchphrase: 'Char, char!', victoryImageUrl: '/assets/themes/pokemon/victory_charmander.jpg' },
+      peach: { name: 'Jigglypuff', catchphrase: 'Jiggly, puff!', victoryImageUrl: '/assets/themes/pokemon/victory_jigglypuff.jpg' },
+      daisy: { name: 'Pikachu', catchphrase: 'Pika pika!', victoryImageUrl: '/assets/themes/pokemon/victory_pikachu.jpg' },
+      donkey_kong: { name: 'Eevee', catchphrase: 'Vee, vee!', victoryImageUrl: '/assets/themes/pokemon/victory_eevee.jpg' },
+      luigi: { name: 'Treecko', catchphrase: 'Treecko!', victoryImageUrl: '/assets/themes/pokemon/victory_treecko.jpg' },
+      rosalina: { name: 'Squirtle', catchphrase: 'Squirtle, squirtle!', victoryImageUrl: '/assets/themes/pokemon/victory_squirtle.jpg' },
+      toad: { name: 'Togepi', catchphrase: 'Toge-priii!', victoryImageUrl: '/assets/themes/pokemon/victory_togepi.jpg' },
+    },
   },
 };
 
@@ -137,6 +162,18 @@ export function getCharacterArtUrl(characterId: CharacterId, themeId: CharacterT
     CHARACTERS[characterId]?.imageUrl ??
     ''
   );
+}
+
+/** Name, catchphrase and winner picture for a team slot under the chosen theme. */
+export function getCharacterIdentity(
+  characterId: CharacterId,
+  themeId: CharacterThemeId
+): { name: string; catchphrase: string; victoryImageUrl?: string } {
+  const base = CHARACTERS[characterId];
+  const standIn = getCharacterTheme(themeId).crew?.[characterId];
+  // A stand-in only ever shows its own winner picture, never the original character's
+  if (standIn) return standIn;
+  return { name: base.name, catchphrase: base.catchphrase, victoryImageUrl: base.victoryImageUrl };
 }
 
 export function isCharacterThemedIn(characterId: CharacterId, themeId: CharacterThemeId): boolean {
