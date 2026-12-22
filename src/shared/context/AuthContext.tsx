@@ -129,6 +129,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  // The Drive pass lapses on a clock (about 55 minutes) with no event, so keep checking.
+  // Sign-in itself is unaffected.
+  useEffect(() => {
+    if (!user || user.isAnonymous) return;
+    const check = () => setDriveConnected(hasValidDriveToken(user.email));
+    const interval = setInterval(check, 30_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [user]);
+
   const handleLoginGoogle = useCallback(async () => {
     try {
       setSyncStatus('syncing');

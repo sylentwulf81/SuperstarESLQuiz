@@ -1648,9 +1648,9 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                       }
                     }}
                     className="px-2 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40 text-[0.6875rem] font-semibold cursor-pointer transition-colors"
-                    title="Sign in to back up this deck"
+                    title="Google Drive backup is paused. Reconnect to back up this deck"
                   >
-                    Sign in
+                    Reconnect Drive
                   </button>
                 )}
               </div>

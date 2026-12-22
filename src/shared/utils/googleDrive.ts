@@ -429,7 +429,7 @@ function parseDriveError(status: number, bodyText: string): string {
   if (status === 401) {
     clearDriveAccessToken();
     notifyAuthExpired();
-    return 'Google Drive session expired — sign in to sync.';
+    return 'Google Drive backup paused — reconnect to sync.';
   }
 
   if (

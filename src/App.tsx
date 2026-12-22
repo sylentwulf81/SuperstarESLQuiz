@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { Toaster } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider } from '@/shared/context/AuthContext';
+import { DrivePausedNotice } from '@/shared/components/DrivePausedNotice';
 import { ProfileNavProvider } from '@/shared/context/ProfileNavContext';
 import { sounds } from '@/shared/utils/sound';
 import { bgm } from '@/shared/utils/bgm';
@@ -194,6 +195,9 @@ function AppShell() {
   return (
     <ProfileNavProvider onOpenProfile={handleOpenProfile}>
       {content}
+      <DrivePausedNotice
+        visible={session.kind === 'launcher' || session.kind === STUDIO_MODULE || session.kind === PROFILE_MODULE}
+      />
     </ProfileNavProvider>
   );
 }

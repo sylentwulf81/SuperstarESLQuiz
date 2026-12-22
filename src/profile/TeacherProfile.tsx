@@ -219,7 +219,7 @@ export function TeacherProfile({ onExitToLauncher }: TeacherProfileProps) {
                   }`}
                 >
                   <Cloud className="w-3.5 h-3.5" />
-                  {driveConnected ? 'Drive Connected' : 'Local Only'}
+                  {driveConnected ? 'Drive Connected' : isLoggedIn ? 'Backup Paused' : 'Local Only'}
                 </span>
                 {lastSyncedAt && (
                   <span className="text-slate-400">Synced {lastSyncedAt}</span>
@@ -230,7 +230,7 @@ export function TeacherProfile({ onExitToLauncher }: TeacherProfileProps) {
                     onClick={() => void reconnectDrive()}
                     className="text-amber-300 hover:underline font-semibold cursor-pointer"
                   >
-                    Sign in
+                    Reconnect
                   </button>
                 )}
                 {driveFolderUrl && (

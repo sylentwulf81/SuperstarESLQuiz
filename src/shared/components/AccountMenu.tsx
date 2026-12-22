@@ -162,7 +162,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                         : 'bg-amber-500/20 text-amber-300 border-amber-400/30'
                     }`}
                   >
-                    {driveConnected ? 'Connected' : 'Sign in needed'}
+                    {driveConnected ? 'Connected' : 'Backup paused'}
                   </span>
                 </div>
                 <p className="text-[0.6875rem] text-slate-300 leading-tight">
@@ -177,7 +177,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
                     }}
                     className="w-full mt-1 py-1.5 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs cursor-pointer transition-colors"
                   >
-                    Sign In
+                    Reconnect
                   </button>
                 )}
                 {driveFolderUrl && (

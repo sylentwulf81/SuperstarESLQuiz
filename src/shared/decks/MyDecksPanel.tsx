@@ -218,7 +218,8 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
       if (cancelled) return;
 
       if (!isLoggedIn || !driveConnected) {
-        setMine(localDecks);
+        // A lapsed Drive pass must not make Drive-only decks vanish from the screen
+        setMine(shown => (isLoggedIn ? mergeDecksByUpdatedAt(localDecks, shown) : localDecks));
         return;
       }
 
@@ -792,13 +793,13 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         )}
         {isLoggedIn && !driveConnected && (
           <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-sm text-amber-100">
-            <span>Session expired. Sign in to sync decks in your “SuperstarESL” folder across devices.</span>
+            <span>You’re still signed in. Google Drive backup is paused, so changes are saved on this device only.</span>
             <button
               type="button"
               onClick={() => void reconnectDrive()}
               className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-semibold cursor-pointer"
             >
-              Sign in
+              Reconnect
             </button>
           </div>
         )}
