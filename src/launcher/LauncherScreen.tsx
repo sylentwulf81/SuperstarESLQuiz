@@ -376,7 +376,17 @@ export const LauncherScreen: React.FC<LauncherScreenProps> = React.memo(function
   const [selectedCategory, setSelectedCategory] = useState<LibraryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewGame, setPreviewGame] = useState<LauncherGame | null>(null);
-  useBodyScrollLock(Boolean(previewGame));
+  const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
+  useBodyScrollLock(Boolean(previewGame || legalDoc));
+
+  useEffect(() => {
+    if (!legalDoc) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLegalDoc(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [legalDoc]);
 
   const spotlightGames = useMemo(() => LAUNCHER_GAMES.filter(g => g.isPlayable), []);
 
@@ -646,6 +656,179 @@ export const LauncherScreen: React.FC<LauncherScreenProps> = React.memo(function
           </div>
         </section>
       </main>
+
+      {/* Compact Footer with Shinano Labs & Legal Popovers */}
+      <footer className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-6 pt-2">
+        <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+          <a
+            href="http://www.shinanolabs.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-amber-300 transition-colors font-medium"
+          >
+            © {new Date().getFullYear()} Shinano Labs
+          </a>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                setLegalDoc('privacy');
+              }}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+            <span className="text-white/20" aria-hidden>•</span>
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                setLegalDoc('terms');
+              }}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Terms of Service
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {/* Privacy Policy & Terms of Service Popover */}
+      <AnimatePresence>
+        {legalDoc && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md"
+            onClick={() => setLegalDoc(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              onClick={e => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="legal-modal-title"
+              className="relative w-full max-w-xl bg-slate-900 rounded-3xl border border-white/20 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+            >
+              <div className="px-6 py-4 bg-slate-800/80 border-b border-white/10 flex items-center justify-between gap-4 shrink-0">
+                <h3 id="legal-modal-title" className="font-mario text-xl text-white">
+                  {legalDoc === 'privacy' ? 'Privacy Policy' : 'Terms of Service'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setLegalDoc(null)}
+                  className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center cursor-pointer border border-white/20"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-6 overflow-y-auto space-y-4 text-sm text-slate-300 leading-relaxed flex-1">
+                {legalDoc === 'privacy' ? (
+                  <>
+                    <p className="text-xs text-slate-400">Last updated: December 2026</p>
+                    <p>
+                      SuperstarESL (ALT Game Hub), operated by{' '}
+                      <a
+                        href="http://www.shinanolabs.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-amber-300 hover:underline"
+                      >
+                        Shinano Labs
+                      </a>
+                      , respects your privacy. This policy explains what information is used when you play games or sign in.
+                    </p>
+                    <div className="space-y-1.5">
+                      <h4 className="font-bold text-white">Authentication & Account Info</h4>
+                      <p>
+                        Optional Google Sign-In uses Firebase Authentication to identify your session (name, email, and profile photo). We do not sell, rent, or share your personal information with third parties.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h4 className="font-bold text-white">Question Decks & Google Drive</h4>
+                      <p>
+                        Custom question decks are stored locally in your browser (IndexedDB / localStorage). If you choose to connect Google Drive, the app requests only the limited <code className="text-amber-200 bg-black/40 px-1.5 py-0.5 rounded">drive.file</code> scope so it can save and read decks it creates in your personal Drive. We cannot view or modify any other files in your Drive.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h4 className="font-bold text-white">Revoking Access & Contact</h4>
+                      <p>
+                        You can sign out at any time or revoke Drive access in your Google Account security settings. For questions, visit{' '}
+                        <a
+                          href="http://www.shinanolabs.com"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-amber-300 hover:underline"
+                        >
+                          shinanolabs.com
+                        </a>
+                        .
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-400">Last updated: December 2026</p>
+                    <p>
+                      By accessing or using SuperstarESL (ALT Game Hub), provided by{' '}
+                      <a
+                        href="http://www.shinanolabs.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-amber-300 hover:underline"
+                      >
+                        Shinano Labs
+                      </a>
+                      , you agree to these Terms of Service.
+                    </p>
+                    <div className="space-y-1.5">
+                      <h4 className="font-bold text-white">Intended Use</h4>
+                      <p>
+                        SuperstarESL is provided for educational and classroom entertainment purposes. You are responsible for any custom questions, images, or decks you create or share in your classroom.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h4 className="font-bold text-white">Your Content</h4>
+                      <p>
+                        You retain full ownership of any custom question decks you create and store locally or in your personal Google Drive.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h4 className="font-bold text-white">Availability & Disclaimer</h4>
+                      <p>
+                        The service is provided “as is” without warranties of any kind. Features may be updated, modified, or discontinued at any time. For more information, visit{' '}
+                        <a
+                          href="http://www.shinanolabs.com"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-amber-300 hover:underline"
+                        >
+                          shinanolabs.com
+                        </a>
+                        .
+                      </p>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="px-6 py-3 bg-slate-950/80 border-t border-white/10 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLegalDoc(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Activity details modal */}
       <AnimatePresence>
