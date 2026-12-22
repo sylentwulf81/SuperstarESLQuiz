@@ -49,6 +49,8 @@ export const TREASURE_BLOCK_BACKS = [
   '/assets/effects/treasureblock_yellow.jpeg',
   '/assets/effects/treasureblock_green.jpeg',
   '/assets/effects/treasureblock_blue.jpeg',
+  '/assets/effects/treasureblock_orange.jpeg',
+  '/assets/effects/treasureblock_purple.jpeg',
 ] as const;
 
 export function pickMysteryBlockBacks(count: number): string[] {
