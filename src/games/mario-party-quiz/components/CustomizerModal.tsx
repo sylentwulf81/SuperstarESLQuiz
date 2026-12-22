@@ -1919,7 +1919,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
             activeCategory={activeCategory}
             onCategoryChange={setActiveCategory}
             otherActiveBankId={otherActiveBankId}
-            hideCategoryTabs={standalone}
+            hideCategoryTabs={true}
             onLoadOtherCategory={(d, fmt) => void handleLoadOtherCategory(d, fmt)}
             isLiveGame={isLiveGame}
             liveBoardQuestions={isLiveGame ? blocks.map(b => b.question) : undefined}
