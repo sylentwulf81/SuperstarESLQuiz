@@ -9,6 +9,7 @@ import {
   getRevealArt,
   MysteryTheme,
   pickMysteryBlockBacks,
+  themeCardText,
 } from '@/games/mario-party-quiz/data/revealArt';
 import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { sounds } from '@/shared/utils/sound';
@@ -71,7 +72,8 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
   const [claimReady, setClaimReady] = useState(false);
   const [rouletteIdx, setRouletteIdx] = useState<number | null>(null);
   const [giftWinnerId, setGiftWinnerId] = useState<string | null>(null);
-  const theme = getMysteryTheme(useCharacterTheme());
+  const themeId = useCharacterTheme();
+  const theme = getMysteryTheme(themeId);
   const char = CHARACTERS[currentTeam.characterId];
   const rivalTeams = useMemo(
     () => teams.filter(t => t.id !== currentTeam.id),
@@ -287,8 +289,8 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
           )}
         </div>
         <div className="text-center">
-          <h2 className="font-mario text-xl sm:text-3xl text-yellow-300 text-shadow-mario">MYSTERY BLOCKS</h2>
-          <p className="text-xs sm:text-sm text-amber-100 font-bold">Pick 1 of {outcomes.length} ? Blocks</p>
+          <h2 className="font-mario text-xl sm:text-3xl text-yellow-300 text-shadow-mario">{themeCardText('MYSTERY BLOCKS', themeId)}</h2>
+          <p className="text-xs sm:text-sm text-amber-100 font-bold">{themeCardText(`Pick 1 of ${outcomes.length} ? Blocks`, themeId)}</p>
         </div>
         <div className="w-[7.5rem] hidden sm:block" />
       </div>
@@ -351,7 +353,7 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
                       </div>
                     ) : (
                       <span className="absolute bottom-2.5 left-1/2 -translate-x-1/2 text-[0.6875rem] sm:text-xs font-black uppercase tracking-widest text-amber-950 bg-yellow-200/95 px-2.5 py-0.5 rounded-full shadow">
-                        Block {idx + 1}
+                        {themeCardText(`Block ${idx + 1}`, themeId)}
                       </span>
                     )}
                   </div>
@@ -485,7 +487,7 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
                   ? ''
                   : picked.kind === 'gift_one' && giftWinnerId
                   ? `Gift! ${rivalTeams.find(t => t.id === giftWinnerId)?.name ?? 'A rival'} gets +${picked.coins} coins!`
-                  : outcomeLabel(picked, mushroomBoost, bloopered, theme)}
+                  : themeCardText(outcomeLabel(picked, mushroomBoost, bloopered, theme), themeId)}
               </p>
               <button
                 type="button"

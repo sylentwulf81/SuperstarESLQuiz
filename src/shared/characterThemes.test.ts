@@ -139,6 +139,17 @@ describe('characterThemes', () => {
     expect(getCardArt('coins_3', true, 'winter')).not.toContain('pokemon');
   });
 
+  it('calls Mystery Blocks "Lucky Cards" in the Pokemon theme', () => {
+    const art = getCardArt('mystery_blocks', true, 'pokemon')!;
+    expect(fs.existsSync(path.join(PUBLIC_DIR, art))).toBe(true);
+    expect(themeCardText('Mystery Blocks', 'pokemon')).toBe('Lucky Cards');
+    expect(themeCardText('MYSTERY BLOCKS', 'pokemon')).toBe('LUCKY CARDS');
+    expect(themeCardText('Pick 1 of 6 ? Blocks', 'pokemon')).toBe('Pick 1 of 6 cards');
+    expect(themeCardText('Block 3', 'pokemon')).toBe('Card 3');
+    expect(themeCardText('HIT THE MYSTERY BLOCKS', 'pokemon')).toBe('PICK A LUCKY CARD');
+    expect(themeCardText('Mystery Blocks', 'default')).toBe('Mystery Blocks');
+  });
+
   it('references only Mystery Block art that exists under public/', () => {
     for (const theme of CHARACTER_THEME_LIST) {
       for (const url of Object.values(getMysteryTheme(theme.id).art)) {

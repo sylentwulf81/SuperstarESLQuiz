@@ -155,6 +155,7 @@ const POKEMON_CARD_ART: Partial<Record<RewardCardType, string>> = {
   super_coins_10: pokemonCard('coins_10'),
   coins_10: pokemonCard('coins_10'),
   gold_star: pokemonCard('gold_star'),
+  mystery_blocks: pokemonCard('lucky_cards'),
   ghost_steal_5: pokemonCard('boo'),
   boo_steal_5: pokemonCard('boo'),
   king_boo: pokemonCard('king_boo'),
@@ -166,6 +167,12 @@ export function themeCardText(text: string, theme: CharacterThemeId): string {
   if (theme !== 'pokemon') return text;
   // King Boo first, so the plain "Boo" rule cannot split the name
   return text
+    // Mystery Blocks are "Lucky Cards" here: the card shows cards, not blocks
+    .replace(/hit the mystery blocks/gi, 'PICK A LUCKY CARD')
+    .replace(/\bmystery blocks\b/gi, match => (match === 'MYSTERY BLOCKS' ? 'LUCKY CARDS' : 'Lucky Cards'))
+    .replace(/\? Blocks\b/g, 'cards')
+    .replace(/^Block (?=\d+$)/, 'Card ')
+    .replace(/\bTreasure Block\b/g, 'Treasure Card')
     .replace(/👑 (?=King Boo)/gi, '🌀 ')
     .replace(/\bking boo\b/gi, match => (match === 'KING BOO' ? 'ALAKAZAM' : 'Alakazam'))
     .replace(/👻 (?=Boo)/g, '🪙 ')

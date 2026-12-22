@@ -1713,7 +1713,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                             ? ? ?
                           </span>
                           <p className="font-mario text-xl sm:text-2xl text-amber-100 text-center">
-                            Pick 1 of 5 Mystery Blocks!
+                            {themeCardText('Pick 1 of 5 Mystery Blocks!', themeId)}
                           </p>
                         </div>
                         <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
@@ -1723,7 +1723,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                             className="w-full h-full px-8 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-yellow-200 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
                           >
                             <BoxSelect className="w-7 h-7" />
-                            HIT THE MYSTERY BLOCKS
+                            {themeCardText('HIT THE MYSTERY BLOCKS', themeId)}
                           </button>
                         </div>
                       </div>
