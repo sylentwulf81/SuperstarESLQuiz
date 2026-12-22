@@ -5,7 +5,6 @@ import {
   Cloud,
   Download,
   ExternalLink,
-  Flame,
   Gamepad2,
   Layers,
   SlidersHorizontal,
@@ -285,19 +284,8 @@ export function TeacherProfile({ onExitToLauncher }: TeacherProfileProps) {
 
           <div className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 space-y-1">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
-              <Flame className="w-4 h-4 text-orange-400" />
-              Weekly Streak
-            </div>
-            <p className="font-mario text-3xl text-white">
-              {stats.activeWeekStreak} <span className="text-base font-sans font-semibold text-slate-400">wk</span>
-            </p>
-            <p className="text-[0.6875rem] text-slate-400">{stats.uniqueDays} active days</p>
-          </div>
-
-          <div className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 space-y-1">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
               <Trophy className="w-4 h-4 text-yellow-300" />
-              Most Played
+              Top Activity
             </div>
             <p className="font-bold text-lg text-white truncate pt-1">
               {stats.mostPlayedGameId ? GAME_LABELS[stats.mostPlayedGameId].shortTitle : '—'}
@@ -305,6 +293,15 @@ export function TeacherProfile({ onExitToLauncher }: TeacherProfileProps) {
             <p className="text-[0.6875rem] text-slate-400">
               {stats.mostPlayedCount > 0 ? `${stats.mostPlayedCount} sessions` : 'No games yet'}
             </p>
+          </div>
+
+          <div className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 space-y-1">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
+              <Calendar className="w-4 h-4 text-emerald-300" />
+              Active Days
+            </div>
+            <p className="font-mario text-3xl text-white">{stats.uniqueDays}</p>
+            <p className="text-[0.6875rem] text-slate-400">Days played</p>
           </div>
 
           <div className="rounded-2xl bg-slate-900/80 border border-white/10 p-4 space-y-1">
