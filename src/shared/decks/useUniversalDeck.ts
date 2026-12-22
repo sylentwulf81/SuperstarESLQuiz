@@ -489,7 +489,7 @@ export function useUniversalDeck({
       setLessonGoal(nextGoal);
       lessonGoalRef.current = nextGoal;
       writeLocalGoal(theme, nextGoal);
-      onReplaceBlocks(next, `📚 ${name}`);
+      onReplaceBlocks(next);
       void persistWorkingDeck(
         next.map(b => b.question),
         { lessonGoal: nextGoal, activeBankId: bankId, activeBankName: name }

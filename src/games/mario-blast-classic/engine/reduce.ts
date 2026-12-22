@@ -66,6 +66,14 @@ function commitSlot(state: ClassicState, card: import('@/shared/types').RewardCa
   };
 }
 
+function shouldAutoEndRound(state: ClassicState, remainingCards: number): boolean {
+  if (remainingCards <= 0) return true;
+  if (state.teams.length === 0) return false;
+  return state.teams.every(
+    t => state.drawnTeamIds.includes(t.id) || state.passedTeamIds.includes(t.id)
+  );
+}
+
 export function reduceClassic(state: ClassicState, event: ClassicEvent): ClassicResult {
   const effects: EngineEffect[] = [];
 
@@ -217,7 +225,7 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
           : event.card.type === 'bowser_fury'
             ? 'bowser_fury'
             : 'bowser_revolution';
-      } else if (remainingAfter <= 0) {
+      } else if (shouldAutoEndRound(committed, remainingAfter)) {
         reason = 'cards';
       }
       return { state: { ...committed, roundOverReason: reason }, effects: applied.effects };
@@ -235,7 +243,7 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
           selectedAnsweringTeamId: null,
           mysteryOutcomes: null,
           mushroomOffers: null,
-          roundOverReason: remainingAfter <= 0 ? 'cards' : committed.roundOverReason,
+          roundOverReason: shouldAutoEndRound(committed, remainingAfter) ? 'cards' : committed.roundOverReason,
         },
         effects,
       };
@@ -345,10 +353,11 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
       nextTeams = nextTeams.map(t =>
         t.id === drawingTeam.id ? { ...t, streak: t.streak + 1 } : t
       );
+      const remainingCards = state.slots.filter(s => !s.claimedByTeamId).length;
       let reason = state.roundOverReason;
       if (event.outcome.kind === 'piranha') reason = 'piranha';
       else if (event.outcome.kind === 'super_star') reason = 'gold_star';
-      else if (state.slots.every(s => s.claimedByTeamId)) reason = 'cards';
+      else if (shouldAutoEndRound(state, remainingCards)) reason = 'cards';
       return {
         state: {
           ...clearedMystery,
@@ -386,7 +395,8 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
           message: `🍄 ×2! ${drawingTeam.name} +${payout.awarded} coins!`,
         });
       }
-      const reason = state.slots.every(s => s.claimedByTeamId) ? 'cards' : state.roundOverReason;
+      const remainingCards = state.slots.filter(s => !s.claimedByTeamId).length;
+      const reason = shouldAutoEndRound(state, remainingCards) ? 'cards' : state.roundOverReason;
       return {
         state: {
           ...cleared,

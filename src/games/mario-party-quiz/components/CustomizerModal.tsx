@@ -1927,6 +1927,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
             onPreparedShuffleChange={onPreparedShuffleChange}
             showStarterExamples={true}
             onLoad={handleLoadDeck}
+            onPlay={handleClose}
             onEdit={handleEditDeck}
             onActiveDeckRemoved={() => handleActiveBankChange(undefined, undefined)}
           />

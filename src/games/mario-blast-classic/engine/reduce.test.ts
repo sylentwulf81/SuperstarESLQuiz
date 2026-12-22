@@ -81,3 +81,39 @@ describe('skipping a team', () => {
     expect(state.passedTeamIds).toEqual([]);
   });
 });
+
+describe('automatic round ending', () => {
+  it('ends the round once all teams have drawn or passed even when unflipped cards remain', () => {
+    const coinCard = {
+      id: 'c1',
+      type: 'coins_1' as const,
+      title: '+1 Coin',
+      subtitle: '',
+      coins: 1,
+      description: '',
+      iconName: 'coins',
+      badgeColor: '',
+    };
+
+    // 3 teams, 6 card slots
+    let { state } = reduceClassic(startedGame(), { type: 'SELECT_BLOCK', blockId: 1 });
+    expect(state.slots).toHaveLength(6);
+
+    // Team A draws slot 0 -> 2 teams left -> round stays open
+    ({ state } = reduceClassic(state, { type: 'SELECT_ANSWERING_TEAM', teamId: 'a' }));
+    ({ state } = reduceClassic(state, { type: 'PICK_SLOT', slotIndex: 0 }));
+    ({ state } = reduceClassic(state, { type: 'RESOLVE_CARD', card: coinCard }));
+    expect(state.roundOverReason).toBeNull();
+
+    // Team B passes -> Team C still hasn't answered -> round stays open
+    ({ state } = reduceClassic(state, { type: 'TOGGLE_PASS_TEAM', teamId: 'b' }));
+    expect(state.roundOverReason).toBeNull();
+
+    // Team C draws slot 1 -> all 3 teams done (even with 4 cards still unflipped) -> round ends!
+    ({ state } = reduceClassic(state, { type: 'SELECT_ANSWERING_TEAM', teamId: 'c' }));
+    ({ state } = reduceClassic(state, { type: 'PICK_SLOT', slotIndex: 1 }));
+    ({ state } = reduceClassic(state, { type: 'RESOLVE_CARD', card: coinCard }));
+    expect(state.roundOverReason).toBe('cards');
+    expect(state.slots.filter(s => !s.claimedByTeamId)).toHaveLength(4);
+  });
+});

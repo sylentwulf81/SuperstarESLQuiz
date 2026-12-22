@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   ChevronDown,
   ChevronRight,
+  CloudDownload,
   Copy,
   FileDown,
   Folder,
@@ -16,7 +17,6 @@ import {
   Play,
   Plus,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -79,6 +79,8 @@ interface MyDecksPanelProps {
   showStarterExamples?: boolean;
   /** Make this deck the game's deck. */
   onLoad: (deck: QuestionBank) => void;
+  /** Play the currently loaded deck immediately (closes Studio). */
+  onPlay?: () => void;
   /** Make this deck the game's deck and open it in the Question Editor. */
   onEdit: (deck: Deck) => void;
   /** The game's deck was deleted. */
@@ -112,6 +114,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   onPreparedShuffleChange,
   showStarterExamples = true,
   onLoad,
+  onPlay,
   onEdit,
   onActiveDeckRemoved,
 }: MyDecksPanelProps) {
@@ -128,7 +131,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'deck' | 'folder' | null>(null);
   const [exportPdfDeck, setExportPdfDeck] = useState<{ questions: Question[]; name: string; goal: string; isBoardOrder: boolean; format: DeckFormat } | null>(null);
-  const importFileRef = useRef<HTMLInputElement>(null);
+  const [importingDrive, setImportingDrive] = useState(false);
 
   const cloudSave = isLoggedIn && driveConnected ? saveQuestionBank : undefined;
 
@@ -372,51 +375,51 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     }
   };
 
-  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async event => {
-      try {
-        const parsed = JSON.parse(event.target?.result as string);
-        if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
-          toast.error('That file is not a question set');
-          return;
-        }
-        const importedFormat: DeckFormat =
-          parsed.format === 'us_states'
-            ? 'us_states'
-            : parsed.format === 'blocks'
-            ? 'blocks'
-            : activeCategory;
-        const importedQuestions =
-          importedFormat === 'us_states'
-            ? adaptQuestionsToUsStates(parsed.questions)
-            : parsed.questions;
-        const name = (typeof parsed.name === 'string' && parsed.name.trim()) || file.name.replace(/\.json$/i, '');
-        const saved = await saveDeck(
-          {
-            id: newDeckId(),
-            name,
-            lessonGoal: typeof parsed.lessonGoal === 'string' ? parsed.lessonGoal : '',
-            description: typeof parsed.description === 'string' ? parsed.description : undefined,
-            format: importedFormat,
-            questions: importedQuestions,
-            updatedAt: new Date().toISOString(),
-          },
-          importedFormat === 'us_states'
-            ? `Imported “${name}” (50 US states)`
-            : `Imported “${name}” (${importedQuestions.length} questions)`
-        );
-        if (saved && importedFormat !== activeCategory) {
-          onCategoryChange(importedFormat);
-        }
-      } catch {
-        toast.error('Could not read that file');
+  const handleImportFromDrive = async () => {
+    sounds.playClick();
+    if (!isLoggedIn) {
+      await loginWithGoogle();
+      return;
+    }
+    if (!driveConnected) {
+      const ok = await reconnectDrive();
+      if (!ok) return;
+    }
+    setImportingDrive(true);
+    try {
+      const localDecks = await loadAllLocalDecks();
+      const cloudDecks = await listQuestionBanks();
+      if (cloudDecks.length === 0) {
+        toast.info('No decks found in your Google Drive “SuperstarESL” folder');
+        return;
       }
-    };
-    reader.readAsText(file);
+      const localById = new Map(localDecks.map(d => [d.id, d]));
+      const newlyImported = cloudDecks.filter(d => !localById.has(d.id));
+      const updatedFromCloud = cloudDecks.filter(d => {
+        const local = localById.get(d.id);
+        return local && Date.parse(d.updatedAt || '') > Date.parse(local.updatedAt || '');
+      });
+
+      const merged = mergeDecksByUpdatedAt(localDecks, cloudDecks);
+      setMine(merged);
+
+      for (const deck of [...newlyImported, ...updatedFromCloud]) {
+        await persistDeck(deck);
+      }
+
+      if (newlyImported.length > 0 || updatedFromCloud.length > 0) {
+        const parts: string[] = [];
+        if (newlyImported.length > 0) parts.push(`${newlyImported.length} new`);
+        if (updatedFromCloud.length > 0) parts.push(`${updatedFromCloud.length} updated`);
+        toast.success(`Imported from Google Drive (${parts.join(', ')})`);
+      } else {
+        toast.info(`All ${cloudDecks.length} Google Drive decks are already up to date`);
+      }
+    } catch {
+      toast.error('Could not import decks from Google Drive');
+    } finally {
+      setImportingDrive(false);
+    }
   };
 
   // Loading replaces the game's questions; ask first only when they aren't saved in a deck
@@ -455,6 +458,10 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
             toast.success(`“${deck.name}” is ready to play`);
           });
         }}
+        onPlay={onPlay ? () => {
+          sounds.playClick();
+          onPlay();
+        } : undefined}
         onEdit={
           isMine
             ? () => {
@@ -608,14 +615,14 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
           </button>
           <button
             type="button"
-            onClick={() => importFileRef.current?.click()}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 border border-white/10 text-xs sm:text-sm font-semibold cursor-pointer"
-            title="Import a deck from a JSON backup file"
+            disabled={importingDrive || loadingMine}
+            onClick={() => void handleImportFromDrive()}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-50 border border-white/10 text-xs sm:text-sm font-semibold cursor-pointer"
+            title="Import decks from your Google Drive"
           >
-            <Upload className="w-3.5 h-3.5" />
-            Import
+            <CloudDownload className="w-3.5 h-3.5" />
+            {importingDrive ? 'Importing…' : 'Import'}
           </button>
-          <input type="file" ref={importFileRef} accept=".json,application/json" onChange={handleImportJson} className="hidden" />
         </div>
       </div>
 
@@ -1027,6 +1034,7 @@ const DeckCard = React.memo(function DeckCard({
   isHostCategory,
   targetActivityLabel,
   onLoad,
+  onPlay,
   onEdit,
   onDuplicate,
   onCopyToOtherCategory,
@@ -1045,6 +1053,7 @@ const DeckCard = React.memo(function DeckCard({
   isHostCategory: boolean;
   targetActivityLabel: string;
   onLoad: () => void;
+  onPlay?: () => void;
   onEdit?: () => void;
   onDuplicate?: () => void;
   onCopyToOtherCategory: () => void;
@@ -1230,22 +1239,35 @@ const DeckCard = React.memo(function DeckCard({
       )}
 
       <div className="flex items-center gap-2 mt-auto pt-1">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onLoad}
-          className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer transition-colors ${
-            isArmed('load') ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-white/15'
-          }`}
-          title={
-            isHostCategory
-              ? 'Use this deck in the activity'
-              : `Set as active deck for ${targetActivityLabel}`
-          }
-        >
-          <Play className="w-3.5 h-3.5" />
-          {isArmed('load') ? 'Replace?' : isHostCategory ? 'Load' : 'Set Active'}
-        </button>
+        {isActive && isHostCategory && onPlay ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onPlay}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer transition-colors bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200 shadow-sm"
+            title="Start playing with this deck"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            Play
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onLoad}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer transition-colors ${
+              isArmed('load') ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-white/15'
+            }`}
+            title={
+              isHostCategory
+                ? 'Use this deck in the activity'
+                : `Set as active deck for ${targetActivityLabel}`
+            }
+          >
+            <Play className="w-3.5 h-3.5" />
+            {isArmed('load') ? 'Replace?' : isHostCategory ? 'Load' : 'Set Active'}
+          </button>
+        )}
         {onEdit && (
           <button
             type="button"

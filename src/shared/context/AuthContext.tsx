@@ -59,6 +59,11 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const isPopupCancelledError = (err: unknown): boolean => {
+  const code = (err as { code?: string } | null)?.code;
+  return code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request';
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -138,14 +143,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setSyncStatus('idle');
       }
     } catch (err: any) {
+      if (isPopupCancelledError(err)) {
+        setSyncStatus('idle');
+        toast.info('Sign-in cancelled');
+        return;
+      }
       console.error('Login error:', err);
       const code = err?.code || '';
-      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        toast.error('Google sign-in failed', {
-          description: code ? `${code}: ${err?.message || 'Check console logs'}` : (err?.message || 'Check console logs'),
-          duration: 10000,
-        });
-      }
+      toast.error('Google sign-in failed', {
+        description: code ? `${code}: ${err?.message || 'Check console logs'}` : (err?.message || 'Check console logs'),
+        duration: 10000,
+      });
       setSyncStatus('error');
     }
   }, []);
@@ -172,8 +180,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setSyncStatus(connected ? 'synced' : 'idle');
       return connected;
-    } catch (err) {
+    } catch (err: any) {
+      if (isPopupCancelledError(err)) {
+        setSyncStatus('idle');
+        toast.info('Sign-in cancelled');
+        return false;
+      }
       console.error('Drive reconnect error:', err);
+      const code = err?.code || '';
+      toast.error('Google sign-in failed', {
+        description: code ? `${code}: ${err?.message || 'Check console logs'}` : (err?.message || 'Check console logs'),
+        duration: 10000,
+      });
       setSyncStatus('error');
       return false;
     }
