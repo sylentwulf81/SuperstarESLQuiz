@@ -72,6 +72,23 @@ describe('Round cards', () => {
   });
 });
 
+describe('Treasure Chance and retired cards', () => {
+  it('pays the amount shown on the treasure card, without doubling', () => {
+    let state = reduceClassic(startedGame(), { type: 'SELECT_BLOCK', blockId: 1 }).state;
+    state = reduceClassic(state, { type: 'SELECT_ANSWERING_TEAM', teamId: 'b' }).state;
+    state = reduceClassic(state, { type: 'RESOLVE_MUSHROOM', coins: 10 }).state;
+    expect(state.teams.find(t => t.id === 'b')?.coins).toBe(10);
+  });
+
+  it('never deals Blooper', () => {
+    const state = startedGame();
+    for (let i = 0; i < 300; i++) {
+      const next = reduceClassic(state, { type: 'SELECT_BLOCK', blockId: 1 }).state;
+      expect(next.slots.some(slot => slot.card?.type === 'blooper')).toBe(false);
+    }
+  });
+});
+
 describe('Mystery Card blocks', () => {
   it('preselect the picking team to draw', () => {
     const state = startedGame([block(1, { type: 'mystery_card', title: '', description: '' } as Partial<GameQuestion>)]);

@@ -6,6 +6,7 @@ const ART = {
   coin1: '/assets/effects/reveal_mariocoin_1.jpg',
   coins3: '/assets/effects/reveal_mariocoins_3.jpg',
   mushroom: '/assets/effects/reveal_mariosupermushroom.jpeg',
+  treasure: '/assets/effects/reveal_supercoins.jpg',
   powBlock: '/assets/effects/reveal_mariopblock.jpg',
   goldStar: '/assets/effects/reveal_mariogoldenstar.jpeg',
   blooper: '/assets/effects/reveal_blooperink.jpg',
@@ -60,6 +61,12 @@ export function pickMysteryBlockBacks(count: number): string[] {
 }
 
 export function getRevealArt(type: RewardCardType): string | undefined {
+  return REVEAL_ART_BY_TYPE[type];
+}
+
+/** Classic turns the Super Mushroom slot into "Treasure Chance!", with its own art. */
+export function getCardArt(type: RewardCardType, classic: boolean): string | undefined {
+  if (classic && (type === 'super_star_x2' || type === 'mushroom_x2')) return ART.treasure;
   return REVEAL_ART_BY_TYPE[type];
 }
 

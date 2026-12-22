@@ -8,7 +8,7 @@ import { MarioMode, RewardCard, Team, RewardCardActionOptions } from '@/shared/t
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
 import { isCatchUpRestrictedTeam } from '@/games/mario-party-quiz/data/rewards';
 import { shuffleRivalCoinTotals } from '@/games/mario-blast-classic/data/classicRewards';
-import { getRevealArt } from '@/games/mario-party-quiz/data/revealArt';
+import { getCardArt, getRevealArt } from '@/games/mario-party-quiz/data/revealArt';
 import { sounds } from '@/shared/utils/sound';
 import { MarioCoin } from '@/shared/components/MarioCoin';
 import { InkedPayoutReveal } from '@/shared/components/InkedPayoutReveal';
@@ -596,7 +596,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
 
   const renderCardFront = (card: RewardCard, picked: boolean, compact = false) => {
     const theme = getCardTheme(card.type);
-    const art = getRevealArt(card.type);
+    const art = getCardArt(card.type, isClassicMode);
     const specialLabel =
       card.type === 'pow_block'
         ? 'POW'
@@ -615,7 +615,9 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                   : card.type === 'blue_shell'
                     ? 'SKIP #1'
                     : card.type === 'mushroom_x2' || card.type === 'super_star_x2'
-                      ? '×2 TURN'
+                      ? isClassicMode
+                        ? 'TREASURE'
+                        : '×2 TURN'
                       : 'SPECIAL';
 
     return (
@@ -749,7 +751,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
   const targetOpponent = booTargetTeamId ? teamsMap.get(booTargetTeamId) ?? null : null;
   const swapOpponent = swapTargetTeamId ? teamsMap.get(swapTargetTeamId) ?? null : null;
   const blooperTarget = blooperTargetTeamId ? teamsMap.get(blooperTargetTeamId) ?? null : null;
-  const revealArt = selectedCard ? getRevealArt(selectedCard.type) : undefined;
+  const revealArt = selectedCard ? getCardArt(selectedCard.type, isClassicMode) : undefined;
   const blooperedPayout =
     isClassicMode &&
     Boolean(currentTeam.blooperNextCoin) &&
@@ -1729,11 +1731,8 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                       (selectedCard.type === 'super_star_x2' || selectedCard.type === 'mushroom_x2') && (
                       <div className="flex-1 min-h-0 w-full flex flex-col gap-3">
                         <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3">
-                          <span className="font-mario text-[clamp(4rem,22cqh,8rem)] leading-none text-yellow-300 text-shadow-mario drop-shadow-[0_0_38px_rgba(250,204,21,0.6)]">
-                            ×2
-                          </span>
-                          <p className="font-mario text-xl sm:text-2xl text-rose-100 text-center">
-                            Double Your Next Coin Card!
+                          <p className="font-mario text-[clamp(2.5rem,12cqh,5rem)] leading-tight text-center text-yellow-300 text-shadow-mario drop-shadow-[0_0_38px_rgba(250,204,21,0.6)]">
+                            Treasure Chance!
                           </p>
                         </div>
                         <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
@@ -1743,7 +1742,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                             className="w-full h-full px-8 bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-yellow-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
                           >
                             <Zap className="w-7 h-7" />
-                            PICK A SUPER CARD
+                            PICK A TREASURE
                           </button>
                         </div>
                       </div>

@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Sparkles, X } from 'lucide-react';
 import { Team } from '@/shared/types';
 import { SuperMushroomOffer } from '@/games/mario-blast-classic/data/classicRewards';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
-import { getRevealArt } from '@/games/mario-party-quiz/data/revealArt';
+import { getCardArt } from '@/games/mario-party-quiz/data/revealArt';
 import { sounds } from '@/shared/utils/sound';
 import { MarioCoin } from '@/shared/components/MarioCoin';
 import { InkedPayoutReveal } from '@/shared/components/InkedPayoutReveal';
@@ -18,7 +18,7 @@ interface SuperMushroomMiniGameProps {
   testMode?: boolean;
 }
 
-const MUSHROOM_ART = getRevealArt('mushroom_x2') || '/assets/effects/reveal_mariosupermushroom.jpeg';
+const TREASURE_ART = getCardArt('super_star_x2', true);
 
 /**
  * Bolt Performance Optimization:
@@ -59,29 +59,16 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
     }, 420);
   };
 
-  const faces = useMemo(
-    () =>
-      offers.map(coins => ({
-        base: coins,
-        doubled: coins * 2,
-      })),
-    [offers]
-  );
-
   return (
     <GameModalShell zIndexClass="z-[70]" className="border-red-300/50">
       <div className="px-4 sm:px-6 py-3 border-b border-white/15 flex items-center justify-between gap-3 shrink-0">
         <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-2xl ${char.bgColor} bg-opacity-50 border border-white/20`}>
           <TeamAvatar characterId={currentTeam.characterId} size="sm" customUrl={currentTeam.customImageUrl} />
           <span className="text-sm font-bold text-white">{currentTeam.name}</span>
-          <span className="flex items-center gap-0.5 rounded-full bg-red-700 border border-yellow-300 pl-0.5 pr-1.5 py-0.5">
-            <img src={MUSHROOM_ART} alt="" className="w-5 h-5 rounded-full object-cover" />
-            <span className="font-mario text-[0.6875rem] text-yellow-200 leading-none">×2</span>
-          </span>
         </div>
         <div className="text-center">
-          <h2 className="font-mario text-xl sm:text-3xl text-yellow-300 text-shadow-mario">SUPER MUSHROOM</h2>
-          <p className="text-xs sm:text-sm text-amber-100 font-bold">Pick 1 of 3 — then ×2</p>
+          <h2 className="font-mario text-xl sm:text-3xl text-yellow-300 text-shadow-mario">TREASURE CHANCE!</h2>
+          <p className="text-xs sm:text-sm text-amber-100 font-bold">Pick 1 of 3</p>
         </div>
         <div className="w-[7.5rem] hidden sm:block" />
       </div>
@@ -91,7 +78,7 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
           {offers.map((_, idx) => {
             const isChosen = pickedIndex === idx;
             const revealing = pickedIndex !== null;
-            const face = faces[idx];
+            const coins = offers[idx];
             const showInked = Boolean(isChosen && bloopered);
             return (
               <button
@@ -119,15 +106,14 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                       testMode ? 'border-red-300' : 'border-yellow-300'
                     }`}
                   >
-                    <img src={MUSHROOM_ART} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                    <img src={TREASURE_ART} alt="" className="absolute inset-0 w-full h-full object-cover" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
                     {testMode ? (
                       <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center gap-1 p-2">
                         <span className="font-mario text-[0.625rem] text-yellow-200 bg-black/50 px-1.5 py-0.5 rounded-full">TEST</span>
                         <span className="font-mario text-3xl sm:text-4xl text-yellow-100 text-shadow-mario leading-none">
-                          +{face.base}
+                          +{coins}
                         </span>
-                        <span className="font-mario text-lg text-yellow-200">×2 → +{face.doubled}</span>
                       </div>
                     ) : (
                       <span className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[0.625rem] sm:text-xs font-black uppercase tracking-widest text-amber-950 bg-yellow-200/95 px-2 py-0.5 rounded-full">
@@ -145,7 +131,7 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                   >
                     {/* Full-bleed themed mushroom background art */}
                     <img
-                      src={MUSHROOM_ART}
+                      src={TREASURE_ART}
                       alt=""
                       className={`absolute inset-0 w-full h-full object-cover object-center ${
                         isChosen ? 'opacity-70' : 'opacity-40 grayscale-[35%]'
@@ -161,16 +147,13 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
 
                     {showInked ? (
                       <div className="relative z-10">
-                        <InkedPayoutReveal original={face.doubled} compact />
+                        <InkedPayoutReveal original={coins} compact />
                       </div>
                     ) : (
                       <div className="relative z-10 flex flex-col items-center justify-center gap-2 sm:gap-3">
-                        <span className="font-mario text-sm sm:text-xl text-yellow-100 bg-black/65 border border-yellow-300/50 px-3 py-1 rounded-full leading-none shadow-lg">
-                          {face.base} ×2
-                        </span>
                         <div className="inline-flex items-center gap-2 sm:gap-3">
                           <span className="font-mario text-[clamp(3rem,9vw,6.25rem)] text-yellow-300 leading-none text-shadow-mario drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]">
-                            +{face.doubled}
+                            +{coins}
                           </span>
                           <MarioCoin size="2xl" />
                         </div>

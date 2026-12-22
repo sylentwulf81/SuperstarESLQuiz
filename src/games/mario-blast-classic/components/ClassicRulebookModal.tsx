@@ -12,7 +12,7 @@ const EN = {
   title: 'Super Quiz Adventure (Classic) — Host Guide',
   steps: [
     'The team whose turn it is only chooses the numbered question block. Anyone in the class can answer.',
-    'When a team answers correctly, click that team, then click one of the mystery cards (at least 6; one per team when you have 7–8 teams).',
+    'When a team answers correctly, click that team, then click one of the 10 mystery cards. The eye button shows what is under them.',
     'Each team may draw only one card per question. Speed matters: leftover cards disappear if a round-ender hits or the table is empty.',
     'Gold Star, Bowser’s Revolution, and Bowser’s Fury always end the round after their effect. Mystery Blocks can end the round only if the Piranha Plant is hit.',
     'You advance to the next question. Nothing auto-skips after a card.',
@@ -25,7 +25,7 @@ const JA = {
   title: 'スーパークイズアドベンチャー（クラシック）— 進行ガイド',
   steps: [
     '手番のチームは問題ブロックを選ぶだけです。答えはどのチームでも言えます。',
-    '正解したらそのチームをクリックし、カードから1枚選びます（最低6枚。7–8チームなら1チーム1枚）。',
+    '正解したらそのチームをクリックし、10枚のカードから1枚選びます。目のボタンでカードの中身を表示できます。',
     '1問につき1チーム1枚まで。早いチームほど残りのカードから先に選べます。',
     'ゴールドスター、クッパレボリューション、クッパフューリーは効果のあと必ずラウンド終了。ミステリーブロックはパックンフラワーのときだけ終了します。',
     '次の問題へ進むのはホストがボタンを押したときです。',

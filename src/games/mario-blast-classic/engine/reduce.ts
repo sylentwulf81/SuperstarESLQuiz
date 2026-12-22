@@ -379,21 +379,20 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
           effects,
         };
       }
-      const doubled = event.coins * 2;
-      const payout = applyPayoutToTeam(state.teams, drawingTeam.id, doubled);
+      const payout = applyPayoutToTeam(state.teams, drawingTeam.id, event.coins);
       let nextTeams = payout.teams.map(t =>
         t.id === drawingTeam.id ? { ...t, streak: t.streak + 1 } : t
       );
       if (payout.skipped) {
         effects.push({ kind: 'sound', sound: 'blueShell' });
-        effects.push({ kind: 'toast', message: '🐢 Super Mushroom skipped by Blue Shell!' });
+        effects.push({ kind: 'toast', message: '🐢 Treasure Chance skipped by Blue Shell!' });
       } else if (payout.bloopered) {
-        effects.push({ kind: 'toast', message: `🦑 INKED! Super Mushroom became +1 for ${drawingTeam.name}!` });
+        effects.push({ kind: 'toast', message: `🦑 INKED! Treasure Chance became +1 for ${drawingTeam.name}!` });
       } else {
         effects.push({ kind: 'sound', sound: 'powerUp' });
         effects.push({
           kind: 'toast',
-          message: `🍄 ×2! ${drawingTeam.name} +${payout.awarded} coins!`,
+          message: `💰 Treasure! ${drawingTeam.name} +${payout.awarded} coins!`,
         });
       }
       const remainingCards = state.slots.filter(s => !s.claimedByTeamId).length;

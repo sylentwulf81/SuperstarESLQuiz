@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff, X, Check, OctagonX, Sparkles, ArrowRight, Star, Ban, ArrowLeft, Layers, Plus, Minus } from 'lucide-react';
 import { GameQuestion, Team } from '@/shared/types';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
+import { getCardArt } from '@/games/mario-party-quiz/data/revealArt';
 import { sounds } from '@/shared/utils/sound';
 import { MarioCoin } from '@/shared/components/MarioCoin';
 import { TeamAvatar } from '@/games/mario-party-quiz/components/TeamAvatar';
@@ -63,6 +64,9 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
   onFinishRound,
 }: ClassicRoundModalProps) {
   const [answerRevealed, setAnswerRevealed] = useState(isRoundOver);
+  /** Host peek at the face-down cards; picking is paused while they show. */
+  const [cardsPeeked, setCardsPeeked] = useState(false);
+  const showCardFaces = isRoundOver || cardsPeeked;
   const [showScrambledClue, setShowScrambledClue] = useState(false);
   const cardTrayRef = useRef<HTMLDivElement>(null);
 
@@ -209,6 +213,20 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
               <X className="w-5 h-5" />
             </button>
           ) : (
+            <>
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playCardFlip();
+                setCardsPeeked(prev => !prev);
+              }}
+              className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border-2 border-white/30 cursor-pointer shadow"
+              aria-label={cardsPeeked ? 'Hide cards' : 'Reveal cards'}
+              title={cardsPeeked ? 'Hide cards' : 'Reveal cards'}
+              aria-pressed={cardsPeeked}
+            >
+              {cardsPeeked ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-yellow-300" />}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -220,6 +238,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
               <OctagonX className="w-4 h-4" />
               End Round
             </button>
+            </>
           )}
         </div>
       </div>
@@ -571,7 +590,9 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
           >
             <div className="flex items-center justify-between mb-2">
               <span className="font-mario text-xs sm:text-sm text-yellow-300">
-                {selectedTeam
+                {cardsPeeked && !isRoundOver
+                  ? 'Cards revealed — hide them to keep picking'
+                  : selectedTeam
                   ? `${selectedTeam.name} — Pick your Mystery Card!`
                   : isRoundOver
                   ? 'All Mystery Cards in this round:'
@@ -580,10 +601,15 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
             </div>
 
             <div className="flex items-center justify-center">
-              <div className="grid grid-cols-5 md:grid-cols-10 gap-2 sm:gap-2.5 w-full max-w-6xl">
+              {/* Face up: two rows so the artwork is large, width tied to screen height */}
+              <div
+                className={`grid gap-2 sm:gap-2.5 w-full ${
+                  showCardFaces ? 'grid-cols-5 max-w-[min(100%,76vh)]' : 'grid-cols-5 md:grid-cols-10 max-w-6xl'
+                }`}
+              >
                 {slots.map((slot, idx) => {
                   const claimedTeam = slot.claimedByTeamId ? teamsMap.get(slot.claimedByTeamId) ?? null : null;
-                  const canPick = Boolean(selectedTeamId) && !slot.claimedByTeamId && !isRoundOver;
+                  const canPick = Boolean(selectedTeamId) && !slot.claimedByTeamId && !showCardFaces;
                   const previewUnclaimed = Boolean(testGame && slot.card && !slot.claimedByTeamId);
 
                   return (
@@ -597,23 +623,31 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                           ? 'border-white/30 cursor-default opacity-90'
                           : canPick
                           ? 'border-amber-300 cursor-pointer hover:scale-105 hover:brightness-110 shadow-lg'
+                          : showCardFaces
+                          ? 'border-white/40 cursor-default'
                           : 'border-white/15 opacity-60 cursor-not-allowed'
                       }`}
                     >
                       {slot.claimedByTeamId && slot.card ? (
-                        <div className="absolute inset-0 bg-gradient-to-b from-slate-800 to-slate-950 flex flex-col items-center justify-between p-1.5 sm:p-2 text-center">
-                          <span className="font-mario text-[0.5313rem] sm:text-[0.625rem] md:text-xs text-yellow-200 leading-tight line-clamp-2">
+                        <div className="absolute inset-0 bg-slate-950 flex flex-col items-center justify-between p-1.5 sm:p-2 text-center">
+                          <img
+                            src={getCardArt(slot.card.type, true)}
+                            alt=""
+                            className="absolute inset-0 w-full h-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/15 to-black/90" />
+                          <span className="relative font-mario text-[0.5313rem] sm:text-[0.625rem] md:text-xs text-yellow-200 text-shadow-mario leading-tight line-clamp-2">
                             {slot.card.title}
                           </span>
                           {(slot.card.type === 'gold_star' ||
                             slot.card.type === 'bowser_revolution' ||
                             slot.card.type === 'bowser_fury') && (
-                            <span className="text-[0.4688rem] sm:text-[0.5rem] font-black uppercase tracking-wider text-rose-300 bg-rose-950/80 px-1.5 py-0.5 rounded-full border border-rose-400/40">
+                            <span className="relative text-[0.4688rem] sm:text-[0.5rem] font-black uppercase tracking-wider text-rose-300 bg-rose-950/80 px-1.5 py-0.5 rounded-full border border-rose-400/40">
                               Round Over
                             </span>
                           )}
                           {claimedTeam && (
-                            <div className="flex flex-col items-center justify-center gap-0.5 mt-auto min-w-0 max-w-full">
+                            <div className="relative flex flex-col items-center justify-center gap-0.5 mt-auto min-w-0 max-w-full">
                               <TeamAvatar
                                 characterId={claimedTeam.characterId}
                                 size="xs"
@@ -625,13 +659,20 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                             </div>
                           )}
                         </div>
-                      ) : isRoundOver && slot.card ? (
-                        <div className="absolute inset-0 bg-gradient-to-b from-slate-800/70 to-slate-950/80 flex flex-col items-center justify-between p-1.5 sm:p-2 text-center opacity-70">
-                          <span className="font-mario text-[0.5313rem] sm:text-[0.625rem] md:text-xs text-slate-200 leading-tight line-clamp-2">
-                            {slot.card.title}
-                          </span>
-                          <span className="mt-auto text-[0.4688rem] sm:text-[0.5rem] font-black uppercase tracking-wider text-slate-300 bg-black/60 px-1.5 py-0.5 rounded-full border border-white/20">
-                            Not picked
+                      ) : showCardFaces && slot.card ? (
+                        <div className="absolute inset-0 bg-slate-950">
+                          <img
+                            src={getCardArt(slot.card.type, true)}
+                            alt=""
+                            className="absolute inset-0 w-full h-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent" />
+                          <span
+                            className={`absolute inset-x-0 bottom-0 px-0.5 pb-1 font-mario text-center text-white text-shadow-mario leading-tight ${
+                              slot.card.coins > 0 ? 'text-[36cqw] text-yellow-300' : 'text-[clamp(0.5625rem,14cqw,1rem)]'
+                            }`}
+                          >
+                            {slot.card.coins > 0 ? `+${slot.card.coins}` : slot.card.title}
                           </span>
                         </div>
                       ) : (

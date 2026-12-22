@@ -38,16 +38,16 @@ export const CLASSIC_ACTION_TYPES: RewardCardType[] = [
 
 const CLASSIC_OVERRIDES: Partial<Record<RewardCardType, Partial<RewardCard>>> = {
   super_star_x2: {
-    title: 'Super Mushroom',
-    subtitle: 'Pick 1 of 3 Super Cards — then ×2!',
+    title: 'Treasure Chance!',
+    subtitle: 'Pick 1 of 3 Treasure Cards!',
     description:
-      'Pick 1 of 3 super-cards worth 2, 3, 5, or 7 coins. That amount is doubled immediately — it is not saved for later.',
+      'Pick 1 of 3 treasure cards worth 4, 6, 10, or 14 coins and keep what you find.',
   },
   mushroom_x2: {
-    title: 'Super Mushroom',
-    subtitle: 'Pick 1 of 3 Super Cards — then ×2!',
+    title: 'Treasure Chance!',
+    subtitle: 'Pick 1 of 3 Treasure Cards!',
     description:
-      'Pick 1 of 3 super-cards worth 2, 3, 5, or 7 coins. That amount is doubled immediately — it is not saved for later.',
+      'Pick 1 of 3 treasure cards worth 4, 6, 10, or 14 coins and keep what you find.',
   },
   blue_shell: {
     title: 'Blue Shell',
@@ -112,11 +112,11 @@ const BLOOPER: RewardCard = {
   badgeColor: 'from-indigo-800 via-blue-950 to-slate-950 text-indigo-100',
 };
 
-/** Classic pool only — Party Quiz still draws Blue Shell and POW. */
-const CLASSIC_DISABLED_TYPES: RewardCardType[] = ['blue_shell', 'pow_block', 'hidden_block'];
+/** Cards never dealt in Classic. Delete a type here to bring it back. */
+const CLASSIC_DISABLED_TYPES: RewardCardType[] = ['blue_shell', 'pow_block', 'hidden_block', 'blooper'];
 
 const CLASSIC_TEST_DECK_TYPES: RewardCardType[] = [
-  'blooper',
+  'ghost_steal_5',
   'king_boo',
   'super_star_x2',
   'bowser_revolution',
@@ -167,14 +167,14 @@ export function fillClassicTestSlots<T extends { card?: RewardCard; claimedByTea
 }
 
 export const CLASSIC_REWARD_CARDS: RewardCard[] = [
-  ...REWARD_CARDS.filter(card => !CLASSIC_DISABLED_TYPES.includes(card.type)).map(card => {
+  ...REWARD_CARDS.map(card => {
     const override = CLASSIC_OVERRIDES[card.type];
     return override ? { ...card, ...override } : card;
   }),
   GOLD_STAR,
   MYSTERY_BLOCKS,
   BLOOPER,
-];
+].filter(card => !CLASSIC_DISABLED_TYPES.includes(card.type));
 
 const byType = () => new Map(CLASSIC_REWARD_CARDS.map(card => [card.type, card]));
 
@@ -281,7 +281,7 @@ export function dealClassicRoundCards(opts: {
   const { slotCount, teams, openedCount, totalBlocks, kingBooCount = 0 } = opts;
   const heat = classicGameHeat(teams, openedCount, totalBlocks);
   const actionTarget = Math.min(pickActionCountForRound(slotCount), slotCount);
-  const maxed = new Set<RewardCardType>();
+  const maxed = new Set<RewardCardType>(CLASSIC_DISABLED_TYPES);
   const types: RewardCardType[] = [];
 
   // Chance an action slot is an escalation card: ~25% cold → ~70% hot (never 100%).
@@ -514,10 +514,10 @@ export function shuffleMysteryBlockOutcomes(drawAgainChain = 0): MysteryBlockOut
   return outcomes.slice(0, 5);
 }
 
-export const SUPER_MUSHROOM_AMOUNTS = [2, 3, 5, 7] as const;
+export const SUPER_MUSHROOM_AMOUNTS = [4, 6, 10, 14] as const;
 export type SuperMushroomOffer = (typeof SUPER_MUSHROOM_AMOUNTS)[number];
 
-/** Three distinct super-cards from 2 / 3 / 5 / 7. Payout is that amount ×2. */
+/** Treasure Chance: three distinct cards from 4 / 6 / 10 / 14, paid as shown. */
 export function shuffleSuperMushroomOffers(): SuperMushroomOffer[] {
   return shuffleArray([...SUPER_MUSHROOM_AMOUNTS]).slice(0, 3);
 }
