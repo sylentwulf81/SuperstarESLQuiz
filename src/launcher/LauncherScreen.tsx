@@ -816,7 +816,15 @@ export const LauncherScreen: React.FC<LauncherScreenProps> = React.memo(function
                 )}
               </div>
 
-              <div className="px-6 py-3 bg-slate-950/80 border-t border-white/10 flex justify-end shrink-0">
+              <div className="px-6 py-3 bg-slate-950/80 border-t border-white/10 flex items-center justify-between gap-3 shrink-0">
+                <a
+                  href={legalDoc === 'privacy' ? '/privacy.html' : '/terms.html'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-amber-300 hover:underline font-medium"
+                >
+                  Open full page ↗
+                </a>
                 <button
                   type="button"
                   onClick={() => setLegalDoc(null)}
