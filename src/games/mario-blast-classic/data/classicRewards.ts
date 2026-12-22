@@ -4,8 +4,8 @@ import { shuffleArray } from '@/shared/utils/shuffle';
 
 export const CLASSIC_ROUND_ENDER_TYPES: RewardCardType[] = ['gold_star', 'bowser_revolution', 'bowser_fury'];
 
-/** Face-down catch-up / chaos actions — 1st place still soft-restricted at pick time. */
-export const CLASSIC_CATCH_UP_TYPES: RewardCardType[] = ['bowser_revolution', 'bowser_fury'];
+/** Face-down catch-up / chaos actions — 1st place gets a coin card instead. */
+export const CLASSIC_CATCH_UP_TYPES: RewardCardType[] = ['king_boo', 'bowser_revolution', 'bowser_fury'];
 
 /** Interactive / chaos cards (not straight coin payouts). */
 export const CLASSIC_ACTION_CARD_TYPES: RewardCardType[] = [
@@ -219,7 +219,7 @@ const COIN_DEAL_WEIGHTS: Partial<Record<RewardCardType, number>> = {
 };
 
 const REGULAR_ACTION_WEIGHTS: Partial<Record<RewardCardType, number>> = {
-  ghost_steal_5: 32,
+  ghost_steal_5: 70,
   blooper: 28,
   super_star_x2: 22,
   mystery_blocks: 18,
@@ -243,6 +243,12 @@ function pickWeightedType(
 }
 
 /** Balanced coin & action distribution: ~45–55% actions (e.g. 3 of 6, 4 of 8) for maximum excitement. */
+/** King Boo shuffles at most this many times per game. */
+export const KING_BOO_LIMIT = 2;
+
+/** How many of each action can be on the table at once (default 1). */
+const MAX_COPIES: Partial<Record<RewardCardType, number>> = { ghost_steal_5: 2 };
+
 function pickActionCountForRound(slotCount: number): number {
   const target = Math.round(slotCount * 0.5); // 3 for 6 cards, 4 for 8 cards
   const r = Math.random();
@@ -253,8 +259,8 @@ function pickActionCountForRound(slotCount: number): number {
 
 function pickEscalationType(heat: number): RewardCardType {
   const weights: Partial<Record<RewardCardType, number>> = {
-    king_boo: 40,
-    bowser_fury: Math.round(12 + heat * 28),
+    king_boo: 70,
+    bowser_fury: Math.round(30 + heat * 40),
     bowser_revolution: Math.round(8 + heat * 32),
   };
   return pickWeightedType(weights);
@@ -269,29 +275,25 @@ export function dealClassicRoundCards(opts: {
   teams: Team[];
   openedCount: number;
   totalBlocks: number;
+  /** Times a team has already opened King Boo this game. */
+  kingBooCount?: number;
 }): RewardCard[] {
-  const { slotCount, teams, openedCount, totalBlocks } = opts;
+  const { slotCount, teams, openedCount, totalBlocks, kingBooCount = 0 } = opts;
   const heat = classicGameHeat(teams, openedCount, totalBlocks);
   const actionTarget = Math.min(pickActionCountForRound(slotCount), slotCount);
-  const used = new Set<RewardCardType>();
+  const maxed = new Set<RewardCardType>();
   const types: RewardCardType[] = [];
 
-  // Chance an action slot is an escalation card: ~6% cold → ~48% hot (never 100%).
-  const escalationChance = 0.06 + heat * 0.42;
+  // Chance an action slot is an escalation card: ~25% cold → ~70% hot (never 100%).
+  const escalationChance = 0.25 + heat * 0.45;
 
   for (let i = 0; i < actionTarget; i++) {
-    let type: RewardCardType;
-    if (Math.random() < escalationChance) {
-      type = pickEscalationType(heat);
-    } else {
-      type = pickWeightedType(REGULAR_ACTION_WEIGHTS, used);
-    }
-    // Prefer unique actions in the same round when possible
-    if (used.has(type) && CLASSIC_ACTION_CARD_TYPES.includes(type)) {
-      type = pickWeightedType(REGULAR_ACTION_WEIGHTS, used);
-    }
-    used.add(type);
+    let type = Math.random() < escalationChance ? pickEscalationType(heat) : null;
+    // A spent King Boo becomes a regular action, not an extra (round-ending) Bowser
+    if (type && (maxed.has(type) || (type === 'king_boo' && kingBooCount >= KING_BOO_LIMIT))) type = null;
+    type ??= pickWeightedType(REGULAR_ACTION_WEIGHTS, maxed);
     types.push(type);
+    if (types.filter(t => t === type).length >= (MAX_COPIES[type] ?? 1)) maxed.add(type);
   }
 
   while (types.length < slotCount) {
@@ -305,13 +307,15 @@ export function fillClassicRoundSlots<T extends { card?: RewardCard; claimedByTe
   slots: T[],
   teams: Team[],
   openedCount: number,
-  totalBlocks: number
+  totalBlocks: number,
+  kingBooCount = 0
 ): T[] {
   const deck = dealClassicRoundCards({
     slotCount: slots.length,
     teams,
     openedCount,
     totalBlocks,
+    kingBooCount,
   });
   let i = 0;
   return slots.map(slot => {
@@ -357,10 +361,10 @@ export function isClassicRoundEnder(type: RewardCardType): boolean {
   return CLASSIC_ROUND_ENDER_TYPES.includes(type);
 }
 
-export function drawClassicCard(teams: Team[], drawingTeamId: string): RewardCard {
+export function drawClassicCard(teams: Team[], drawingTeamId: string, kingBooCount = 0): RewardCard {
   const isFirstPlace = isCatchUpRestrictedTeam(teams, drawingTeamId);
   const weighted = CLASSIC_REWARD_CARDS.flatMap(card => {
-    const w = weightFor(card.type, isFirstPlace);
+    const w = card.type === 'king_boo' && kingBooCount >= KING_BOO_LIMIT ? 0 : weightFor(card.type, isFirstPlace);
     return w > 0 ? Array.from({ length: w }, () => card) : [];
   });
   const pick = weighted[Math.floor(Math.random() * weighted.length)] || CLASSIC_REWARD_CARDS[0];

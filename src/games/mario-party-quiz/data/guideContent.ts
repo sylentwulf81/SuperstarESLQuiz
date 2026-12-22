@@ -200,7 +200,7 @@ export const GUIDE_TRANSLATIONS: Record<GuideLanguage, GuideContent> = {
       subtitle: 'Click any card below to test authentic sound effects and preview board effects.',
       instructions:
         'When a team hits a Mystery Card block, 6 face-down cards are presented in a 2:3 ratio. The student chooses one card (1 to 6). Below is the complete deck of possible outcomes:',
-      deckInfo: 'Complete Deck: 10 Special Cards',
+      deckInfo: 'Complete Deck: 9 Special Cards',
       cardDescriptions: {
         bowser_revolution: {
           title: "Bowser's Revolution",
@@ -404,7 +404,7 @@ export const GUIDE_TRANSLATIONS: Record<GuideLanguage, GuideContent> = {
       subtitle: '下のカードをクリックすると、実際の効果音とボード上の効果を試聴・テストできます。',
       instructions:
         'ハテナブロックを開くと、2:3のトランプ比率の6枚のカードが提示されます。手番のチームが1〜6番の中から1枚を選択します。デッキに含まれるカードの効果は以下の通りです：',
-      deckInfo: '全10種類の特別カード',
+      deckInfo: '全9種類の特別カード',
       cardDescriptions: {
         bowser_revolution: {
           title: 'クッパ革命',

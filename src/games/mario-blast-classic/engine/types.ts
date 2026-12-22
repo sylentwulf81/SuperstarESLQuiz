@@ -31,6 +31,8 @@ export interface ClassicState {
   mushroomOffers: SuperMushroomOffer[] | null;
   roundOverReason: RoundOverReason | null;
   testMode: boolean;
+  /** Times a team has opened King Boo; capped at KING_BOO_LIMIT per game. */
+  kingBooCount: number;
 }
 
 export type ClassicEvent =
@@ -62,13 +64,11 @@ export interface ClassicResult {
   effects: EngineEffect[];
 }
 
-export const emptyClassicSlots = (count = 6): ClassicCardSlot[] =>
-  Array.from({ length: count }, () => ({}));
+/** Face-down cards per round, whatever the team count (the round ends once every team has drawn). */
+export const CLASSIC_CARD_COUNT = 10;
 
-/** At least 6 cards; one per team when there are 7–8 teams. */
-export function classicSlotCount(teamCount: number): number {
-  return Math.max(6, teamCount);
-}
+export const emptyClassicSlots = (count = CLASSIC_CARD_COUNT): ClassicCardSlot[] =>
+  Array.from({ length: count }, () => ({}));
 
 export function createClassicState(blocks: BlockState[], testMode = false): ClassicState {
   return {
@@ -77,7 +77,7 @@ export function createClassicState(blocks: BlockState[], testMode = false): Clas
     currentTeamIndex: 0,
     blocks,
     selectedBlockId: null,
-    slots: emptyClassicSlots(6),
+    slots: emptyClassicSlots(),
     drawnTeamIds: [],
     passedTeamIds: [],
     selectedAnsweringTeamId: null,
@@ -88,6 +88,7 @@ export function createClassicState(blocks: BlockState[], testMode = false): Clas
     mushroomOffers: null,
     roundOverReason: null,
     testMode,
+    kingBooCount: 0,
   };
 }
 
@@ -95,7 +96,7 @@ export function resetClassicRound(state: ClassicState): ClassicState {
   return {
     ...state,
     pausedBlockId: null,
-    slots: emptyClassicSlots(classicSlotCount(state.teams.length)),
+    slots: emptyClassicSlots(),
     drawnTeamIds: [],
     passedTeamIds: [],
     selectedAnsweringTeamId: null,

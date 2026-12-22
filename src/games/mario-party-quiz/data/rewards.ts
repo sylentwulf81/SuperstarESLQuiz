@@ -41,7 +41,7 @@ export function persistShowCatchUpNote(show: boolean) {
   }
 }
 
-export const REWARD_CARDS: RewardCard[] = [
+const ALL_REWARD_CARDS: RewardCard[] = [
   {
     id: 'great_coins_3',
     type: 'great_coins_3',
@@ -144,23 +144,28 @@ export const REWARD_CARDS: RewardCard[] = [
   },
 ];
 
+/** Cards taken out of the deck. Delete a type here to bring it back. */
+const BENCHED_TYPES: RewardCardType[] = ['pow_block'];
+
+export const REWARD_CARDS = ALL_REWARD_CARDS.filter(card => !BENCHED_TYPES.includes(card.type));
+
 /**
  * Rarity weights for the roulette pool — higher weight means more likely to land
- * among the 6 revealed cards, but nothing is guaranteed. Plain coin payouts are
- * weighted as the common/primary draw; steal, swap, and equalize cards are
- * progressively rarer so a full round of them is possible but uncommon.
+ * among the 6 revealed cards, but nothing is guaranteed. Students respond to
+ * stealing and swapping, so Boo is as common as the small coin cards, with
+ * King Boo and the Bowser cards behind it.
  */
 const REWARD_WEIGHTS: Partial<Record<RewardCardType, number>> = {
   great_coins_3: 10,
   wonderful_coins_5: 10,
-  super_coins_10: 6,
-  super_star_x2: 6,
-  pow_block: 3,
-  ghost_steal_5: 3,
-  king_boo: 1,
+  ghost_steal_5: 10,
+  super_coins_10: 5,
+  super_star_x2: 5,
+  king_boo: 4,
+  bowser_revolution: 3.5,
+  bowser_fury: 5,
+  pow_block: 2,
   blue_shell: 1,
-  bowser_revolution: 1,
-  bowser_fury: 1,
 };
 
 function weightOf(card: RewardCard): number {
@@ -215,10 +220,10 @@ function weightedSample(pool: RewardCard[], count: number): RewardCard[] {
 }
 
 /**
- * Generate 6 weighted mystery cards for the reward roulette from the 10-card pool.
+ * Generate 6 weighted mystery cards for the reward roulette from the card pool.
  * Plain coin cards are heavily favored as the common draw. The current 1st-place
  * team (tied or unique) cannot draw Blue Shell, Bowser's Revolution, Bowser's Fury,
- * King Boo, or POW Block — all catch-up/self-serving cards that would either hurt
+ * or King Boo — all catch-up/self-serving cards that would either hurt
  * rivals for free or let the leader pull further ahead.
  */
 export function generateRouletteCards(teams?: Team[], drawingTeamId?: string): RewardCard[] {

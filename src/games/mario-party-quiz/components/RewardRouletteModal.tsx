@@ -802,7 +802,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
             </p>
             {phase === 'pick' && showCatchUpNote && isCatchUpRestrictedTeam(teams, currentTeam.id) && (
               <p className="text-[0.625rem] sm:text-xs font-bold text-sky-300 mt-0.5">
-                1st place catch-up: no steal, swap, or equalize cards this draw
+                1st place catch-up: no King Boo, Blue Shell, or Bowser cards
               </p>
             )}
           </div>

@@ -13,6 +13,8 @@ export interface MysteryCardBackProps {
   slotNumber?: number;
   /** Show the slot number large in the medallion instead of '?' */
   numberMedallion?: boolean;
+  /** Narrow cards: just a big number. The parent needs the `@container` class. */
+  compact?: boolean;
   /** Custom bottom badge content (defaults to 'CARD {slotNumber}' or 'TAP TO PICK') */
   bottomLabel?: React.ReactNode;
   /** Whether to apply 3D transform / backface-visibility styles (for flip cards) */
@@ -30,6 +32,7 @@ export const MysteryCardBack: React.FC<MysteryCardBackProps> = React.memo(functi
   previewTitle,
   slotNumber,
   numberMedallion = false,
+  compact = false,
   bottomLabel,
   preserve3d = false,
   className = '',
@@ -69,17 +72,23 @@ export const MysteryCardBack: React.FC<MysteryCardBackProps> = React.memo(functi
       <div className="absolute inset-1 sm:inset-1.5 rounded-xl border border-amber-300/40 pointer-events-none" />
 
       {/* Top Header Badge */}
-      <div className="relative z-10 text-center pt-0.5 sm:pt-1">
-        <span className="font-mario text-[0.5rem] sm:text-[0.625rem] md:text-xs text-yellow-300 tracking-wider bg-black/60 px-2 sm:px-2.5 py-0.5 rounded-full border border-amber-400/50 shadow-sm leading-none inline-block">
-          {badgeText}
-        </span>
-      </div>
+      {(!compact || previewTitle) && (
+        <div className="relative z-10 text-center pt-0.5 sm:pt-1">
+          <span className="font-mario text-[0.5rem] sm:text-[0.625rem] md:text-xs text-yellow-300 tracking-wider bg-black/60 px-2 sm:px-2.5 py-0.5 rounded-full border border-amber-400/50 shadow-sm leading-none inline-block">
+            {badgeText}
+          </span>
+        </div>
+      )}
 
       {/* Center Question Mark Medallion or Test Preview Title */}
       <div className="relative z-10 my-auto flex items-center justify-center w-full px-1">
         {previewTitle ? (
           <span className="font-mario text-[clamp(0.65rem,8cqw,0.95rem)] text-yellow-100 text-center leading-tight text-shadow-mario px-1 line-clamp-3">
             {previewTitle}
+          </span>
+        ) : compact ? (
+          <span className="font-mario text-[55cqw] text-yellow-300 text-shadow-mario leading-none select-none">
+            {slotNumber ?? '?'}
           </span>
         ) : (
           <div className="w-[clamp(2.75rem,36cqw,4.5rem)] h-[clamp(2.75rem,36cqw,4.5rem)] sm:w-16 sm:h-16 lg:w-20 lg:h-20 rounded-full p-1 sm:p-1.5 bg-gradient-to-br from-amber-300 via-yellow-400 to-amber-600 shadow-[0_0_20px_rgba(250,204,21,0.5)] flex items-center justify-center shrink-0">

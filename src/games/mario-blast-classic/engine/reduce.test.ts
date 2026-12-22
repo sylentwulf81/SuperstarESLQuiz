@@ -39,6 +39,39 @@ function startedGame(blocks: BlockState[] = [block(1), block(2)]): ClassicState 
   return state;
 }
 
+describe('Round cards', () => {
+  it('deals 10 cards whatever the team count', () => {
+    const { state } = reduceClassic(startedGame(), { type: 'SELECT_BLOCK', blockId: 1 });
+    expect(state.slots).toHaveLength(10);
+    expect(state.slots.every(slot => slot.card)).toBe(true);
+  });
+
+  it('stops dealing King Boo after teams have opened him twice', () => {
+    // Team b trails, so the catch-up swap does not apply
+    const openKingBoo = (from: ClassicState, blockId: number): ClassicState => {
+      let state = reduceClassic({ ...from, pausedBlockId: null }, { type: 'SELECT_BLOCK', blockId }).state;
+      const slots = state.slots.map((slot, i) =>
+        i === 0 ? { card: { ...slot.card!, type: 'king_boo' as const } } : slot
+      );
+      state = { ...state, slots, teams: state.teams.map(t => (t.id === 'a' ? { ...t, coins: 9 } : t)) };
+      state = reduceClassic(state, { type: 'SELECT_ANSWERING_TEAM', teamId: 'b' }).state;
+      return reduceClassic(state, { type: 'PICK_SLOT', slotIndex: 0 }).state;
+    };
+    const dealsKingBoo = (state: ClassicState) =>
+      Array.from({ length: 300 }, () =>
+        reduceClassic({ ...state, pausedBlockId: null }, { type: 'SELECT_BLOCK', blockId: 2 }).state
+      ).some(next => next.slots.some(slot => slot.card?.type === 'king_boo'));
+
+    const once = openKingBoo(startedGame(), 1);
+    expect(once.kingBooCount).toBe(1);
+    expect(dealsKingBoo(once)).toBe(true);
+
+    const twice = openKingBoo(once, 2);
+    expect(twice.kingBooCount).toBe(2);
+    expect(dealsKingBoo(twice)).toBe(false);
+  });
+});
+
 describe('Mystery Card blocks', () => {
   it('preselect the picking team to draw', () => {
     const state = startedGame([block(1, { type: 'mystery_card', title: '', description: '' } as Partial<GameQuestion>)]);
@@ -95,9 +128,9 @@ describe('automatic round ending', () => {
       badgeColor: '',
     };
 
-    // 3 teams, 6 card slots
+    // 3 teams, 10 card slots
     let { state } = reduceClassic(startedGame(), { type: 'SELECT_BLOCK', blockId: 1 });
-    expect(state.slots).toHaveLength(6);
+    expect(state.slots).toHaveLength(10);
 
     // Team A draws slot 0 -> 2 teams left -> round stays open
     ({ state } = reduceClassic(state, { type: 'SELECT_ANSWERING_TEAM', teamId: 'a' }));
@@ -114,6 +147,6 @@ describe('automatic round ending', () => {
     ({ state } = reduceClassic(state, { type: 'PICK_SLOT', slotIndex: 1 }));
     ({ state } = reduceClassic(state, { type: 'RESOLVE_CARD', card: coinCard }));
     expect(state.roundOverReason).toBe('cards');
-    expect(state.slots.filter(s => !s.claimedByTeamId)).toHaveLength(4);
+    expect(state.slots.filter(s => !s.claimedByTeamId)).toHaveLength(8);
   });
 });

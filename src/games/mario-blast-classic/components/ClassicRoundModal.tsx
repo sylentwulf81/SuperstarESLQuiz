@@ -370,7 +370,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
 
         </div>
 
-        {/* Right Stage: Question Title, Answer Reveal & 6 Mystery Cards */}
+        {/* Right Stage: Question Title, Answer Reveal & Mystery Cards */}
         <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-5 overflow-y-auto">
           {/* Question Header & Prompt */}
           <div className="text-center px-1 sm:px-4 pb-2 shrink-0">
@@ -580,15 +580,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
             </div>
 
             <div className="flex items-center justify-center">
-              <div
-                className={`grid gap-2 sm:gap-2.5 w-full ${
-                  slots.length >= 8
-                    ? 'grid-cols-4 sm:grid-cols-8 max-w-4xl'
-                    : slots.length === 7
-                    ? 'grid-cols-4 sm:grid-cols-7 max-w-4xl'
-                    : 'grid-cols-3 sm:grid-cols-6 max-w-3xl'
-                }`}
-              >
+              <div className="grid grid-cols-5 md:grid-cols-10 gap-2 sm:gap-2.5 w-full max-w-6xl">
                 {slots.map((slot, idx) => {
                   const claimedTeam = slot.claimedByTeamId ? teamsMap.get(slot.claimedByTeamId) ?? null : null;
                   const canPick = Boolean(selectedTeamId) && !slot.claimedByTeamId && !isRoundOver;
@@ -600,7 +592,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                       type="button"
                       disabled={!canPick}
                       onClick={() => canPick && onPickSlot(idx)}
-                      className={`relative aspect-[2/3] w-full rounded-2xl border-2 overflow-hidden transition-all select-none ${
+                      className={`@container relative aspect-[2/3] w-full rounded-2xl border-2 overflow-hidden transition-all select-none ${
                         slot.claimedByTeamId
                           ? 'border-white/30 cursor-default opacity-90'
                           : canPick
@@ -646,7 +638,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                         <MysteryCardBack
                           idx={idx}
                           slotNumber={idx + 1}
-                          numberMedallion
+                          compact
                           bottomLabel={null}
                           badgeText={previewUnclaimed ? 'TEST' : undefined}
                           previewTitle={previewUnclaimed ? slot.card?.title : undefined}

@@ -15,7 +15,6 @@ import {
   RoundOverReason,
   classicActiveTeam,
   classicOpenedCount,
-  classicSlotCount,
   emptyClassicSlots,
   resetClassicRound,
 } from './types';
@@ -94,6 +93,7 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
             blooperNextCoin: false,
           })),
           currentTeamIndex: 0,
+          kingBooCount: 0,
           blocks: event.blocks,
           selectedBlockId: null,
           view: 'board',
@@ -122,13 +122,13 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
         next = { ...next, selectedAnsweringTeamId: classicActiveTeam(state)?.id ?? null };
       }
       const opened = classicOpenedCount(state);
-      const slotShell = emptyClassicSlots(classicSlotCount(state.teams.length));
+      const slotShell = emptyClassicSlots();
       if (state.testMode) {
         next = { ...next, slots: fillClassicTestSlots(slotShell) };
       } else {
         next = {
           ...next,
-          slots: fillClassicRoundSlots(slotShell, state.teams, opened, state.blocks.length),
+          slots: fillClassicRoundSlots(slotShell, state.teams, opened, state.blocks.length, state.kingBooCount),
         };
       }
       return { state: next, effects };
@@ -156,7 +156,7 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
       }
       const raw =
         state.slots[event.slotIndex]?.card
-        ?? drawClassicCard(state.teams, state.selectedAnsweringTeamId);
+        ?? drawClassicCard(state.teams, state.selectedAnsweringTeamId, state.kingBooCount);
       const card = resolveClassicSlotCard(raw, state.teams, state.selectedAnsweringTeamId);
       effects.push({ kind: 'sound', sound: 'specialCard' });
       if (card.type === 'mystery_blocks') {
@@ -175,6 +175,7 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
       return {
         state: {
           ...state,
+          kingBooCount: state.kingBooCount + (card.type === 'king_boo' && !state.testMode ? 1 : 0),
           pendingSlotIndex: event.slotIndex,
           pendingCard: card,
           slots: state.slots.map((slot, i) =>
@@ -441,7 +442,7 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
       const on = event.on;
       let slots = state.slots;
       if (state.selectedBlockId) {
-        const sized = emptyClassicSlots(classicSlotCount(state.teams.length)).map((slot, i) => {
+        const sized = emptyClassicSlots().map((slot, i) => {
           const existing = state.slots[i];
           return existing?.claimedByTeamId ? existing : slot;
         });
@@ -451,7 +452,8 @@ export function reduceClassic(state: ClassicState, event: ClassicEvent): Classic
               sized,
               state.teams,
               classicOpenedCount(state),
-              state.blocks.length
+              state.blocks.length,
+              state.kingBooCount
             );
       }
       return { state: { ...state, testMode: on, slots }, effects };

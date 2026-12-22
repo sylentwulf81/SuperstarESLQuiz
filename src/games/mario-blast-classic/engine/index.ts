@@ -1,7 +1,7 @@
 export {
   createClassicState,
   emptyClassicSlots,
-  classicSlotCount,
+  CLASSIC_CARD_COUNT,
   resetClassicRound,
   classicActiveTeam,
   classicOpenedCount,
