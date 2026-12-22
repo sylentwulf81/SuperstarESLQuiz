@@ -144,9 +144,22 @@ export function pickTreasureSpots(theme: CharacterThemeId, count: number): Treas
   return deck.slice(0, count);
 }
 
-const POKEMON_BOO_CARD = '/assets/themes/pokemon/card_boo.jpg';
+const pokemonCard = (file: string) => `/assets/themes/pokemon/card_${file}.jpg`;
 
-const POKEMON_KING_BOO_CARD = '/assets/themes/pokemon/card_king_boo.jpg';
+/** Reward cards with a Pokemon picture. A card not listed keeps the original one. */
+const POKEMON_CARD_ART: Partial<Record<RewardCardType, string>> = {
+  great_coins_3: pokemonCard('coins_3'),
+  coins_3: pokemonCard('coins_3'),
+  wonderful_coins_5: pokemonCard('coins_5'),
+  coins_5: pokemonCard('coins_5'),
+  super_coins_10: pokemonCard('coins_10'),
+  coins_10: pokemonCard('coins_10'),
+  gold_star: pokemonCard('gold_star'),
+  ghost_steal_5: pokemonCard('boo'),
+  boo_steal_5: pokemonCard('boo'),
+  king_boo: pokemonCard('king_boo'),
+  boo_steal_10: pokemonCard('king_boo'),
+};
 
 /** Card wording for themes that swap a card's character. */
 export function themeCardText(text: string, theme: CharacterThemeId): string {
@@ -172,13 +185,7 @@ export function getCardArt(
   if (classic && (type === 'super_star_x2' || type === 'mushroom_x2')) {
     return theme === 'pokemon' ? POKEMON_TREASURE_CARD : ART.treasure;
   }
-  if (theme === 'pokemon' && (type === 'ghost_steal_5' || type === 'boo_steal_5')) {
-    return POKEMON_BOO_CARD;
-  }
-  if (theme === 'pokemon' && (type === 'king_boo' || type === 'boo_steal_10')) {
-    return POKEMON_KING_BOO_CARD;
-  }
-  return REVEAL_ART_BY_TYPE[type];
+  return (theme === 'pokemon' ? POKEMON_CARD_ART[type] : undefined) ?? REVEAL_ART_BY_TYPE[type];
 }
 
 const ALL_REVEAL_URLS: readonly string[] = [
@@ -199,7 +206,7 @@ export function preloadRevealArt(characterTheme: CharacterThemeId = 'default') {
     ...getAllCharacterThemeArtUrls(characterTheme),
     ...Object.values(getMysteryTheme(characterTheme).art),
     ...(characterTheme === 'pokemon'
-      ? [POKEMON_BOO_CARD, POKEMON_KING_BOO_CARD, POKEMON_TREASURE_CARD, ...POKEMON_TREASURE_SPOTS.map(s => s.src)]
+      ? [...Object.values(POKEMON_CARD_ART), POKEMON_TREASURE_CARD, ...POKEMON_TREASURE_SPOTS.map(s => s.src)]
       : []),
   ];
   for (const src of urls) {

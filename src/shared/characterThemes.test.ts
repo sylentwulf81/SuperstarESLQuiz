@@ -128,6 +128,17 @@ describe('characterThemes', () => {
     expect(themeCardText('Boo', 'default')).toBe('Boo');
   });
 
+  it('gives each Pokemon coin card its own picture, all on disk', () => {
+    const types = ['coins_3', 'coins_5', 'coins_10', 'gold_star'] as const;
+    const urls = types.map(type => getCardArt(type, true, 'pokemon')!);
+    expect(new Set(urls).size).toBe(types.length);
+    for (const url of urls) {
+      expect(url).toContain('/themes/pokemon/');
+      expect(fs.existsSync(path.join(PUBLIC_DIR, url)), url).toBe(true);
+    }
+    expect(getCardArt('coins_3', true, 'winter')).not.toContain('pokemon');
+  });
+
   it('references only Mystery Block art that exists under public/', () => {
     for (const theme of CHARACTER_THEME_LIST) {
       for (const url of Object.values(getMysteryTheme(theme.id).art)) {
