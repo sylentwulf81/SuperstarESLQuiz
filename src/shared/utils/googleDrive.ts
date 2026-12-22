@@ -419,7 +419,7 @@ function parseDriveError(status: number, bodyText: string): string {
   if (status === 401) {
     clearDriveAccessToken();
     notifyAuthExpired();
-    return 'Google Drive session expired — click Connect Google Drive to sync.';
+    return 'Google Drive session expired — sign in to sync.';
   }
 
   if (
@@ -436,7 +436,7 @@ function parseDriveError(status: number, bodyText: string): string {
   ) {
     clearDriveAccessToken();
     notifyAuthExpired();
-    return 'Click Connect Google Drive to grant folder access.';
+    return 'Sign in to grant Google Drive folder access.';
   }
 
   return apiMessage || `Google Drive request failed (HTTP ${status}).`;
@@ -755,7 +755,7 @@ export async function saveQuestionBankToDrive(
   }
   const token = await resolveDriveToken(userEmail);
   if (!token) {
-    return { saved: null, error: 'Click Connect Google Drive to back up decks to your Drive.' };
+    return { saved: null, error: 'Sign in to back up decks to your Drive.' };
   }
 
   const name = bank.name.trim().slice(0, 40);

@@ -230,7 +230,7 @@ export function TeacherProfile({ onExitToLauncher }: TeacherProfileProps) {
                     onClick={() => void reconnectDrive()}
                     className="text-amber-300 hover:underline font-semibold cursor-pointer"
                   >
-                    Connect Drive
+                    Sign in
                   </button>
                 )}
                 {driveFolderUrl && (

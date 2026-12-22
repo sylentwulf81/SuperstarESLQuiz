@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
+import { toast } from 'sonner';
 import {
   auth,
   consumeGoogleRedirectToken,
@@ -70,7 +71,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   userRef.current = user;
 
   useEffect(() => {
-    void consumeGoogleRedirectToken().then(() => {
+    void consumeGoogleRedirectToken().then((res) => {
+      if (res?.error) {
+        toast.error('Google sign-in failed after redirect', {
+          description: res.error,
+          duration: 10000,
+        });
+      }
       const current = userRef.current;
       if (current && !current.isAnonymous && hasValidDriveToken(current.email)) {
         setDriveConnected(true);
@@ -130,8 +137,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         setSyncStatus('idle');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Login error:', err);
+      const code = err?.code || '';
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        toast.error('Google sign-in failed', {
+          description: code ? `${code}: ${err?.message || 'Check console logs'}` : (err?.message || 'Check console logs'),
+          duration: 10000,
+        });
+      }
       setSyncStatus('error');
     }
   }, []);

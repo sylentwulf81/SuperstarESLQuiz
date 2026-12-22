@@ -788,7 +788,7 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
       if (!result.savedLocally && !result.savedToCloud) {
         setDeckSaveState('error');
         toast.error(`Could not save “${deck.name}”`, {
-          description: result.cloudError || 'Browser storage is full. Connect Google Drive to save to your Drive.',
+          description: result.cloudError || 'Browser storage is full. Sign in to save to your Drive.',
         });
         return false;
       }
@@ -1576,9 +1576,9 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                       }
                     }}
                     className="px-2 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40 text-[0.6875rem] font-semibold cursor-pointer transition-colors"
-                    title="Connect Google Drive to back up this deck"
+                    title="Sign in to back up this deck"
                   >
-                    Connect Drive
+                    Sign in
                   </button>
                 )}
               </div>

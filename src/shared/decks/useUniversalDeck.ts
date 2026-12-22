@@ -192,7 +192,7 @@ export function useUniversalDeck({
       }
 
       if (!savedLocally && !savedToCloud) {
-        showToast('⚠️ Could not save questions — browser storage may be full. Connect Google Drive to back them up.');
+        showToast('⚠️ Could not save questions — browser storage may be full. Sign in to back up.');
       }
 
       return { savedLocally, savedToCloud };
@@ -526,7 +526,7 @@ export function useUniversalDeck({
     if (!driveConnected) {
       const ok = await reconnectDrive();
       if (!ok) {
-        showToast('⚠️ Connect Google Drive to back up your questions.');
+        showToast('⚠️ Sign in to back up your questions.');
         return false;
       }
     }
@@ -556,7 +556,7 @@ export function useUniversalDeck({
     if (!driveConnected) {
       const ok = await reconnectDrive();
       if (!ok) {
-        showToast('⚠️ Connect Google Drive to load your saved questions.');
+        showToast('⚠️ Sign in to load your saved questions.');
         return false;
       }
     }

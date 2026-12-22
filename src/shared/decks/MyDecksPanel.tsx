@@ -232,7 +232,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         description:
           isLoggedIn && driveConnected
             ? result.cloudError || 'Browser storage is full and Google Drive save failed.'
-            : 'Browser storage is full (large question images use it up). Connect Google Drive to back up, or remove images.',
+            : 'Browser storage is full (large question images use it up). Sign in to back up, or remove images.',
       });
       return null;
     }
@@ -691,13 +691,13 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
         )}
         {isLoggedIn && !driveConnected && (
           <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-100">
-            <span>Connect Google Drive to sync your decks across devices.</span>
+            <span>Session expired. Sign in to sync your decks across devices.</span>
             <button
               type="button"
               onClick={() => void reconnectDrive()}
               className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold cursor-pointer"
             >
-              Connect Drive
+              Sign in
             </button>
           </div>
         )}

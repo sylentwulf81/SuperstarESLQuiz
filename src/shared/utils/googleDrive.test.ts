@@ -349,7 +349,7 @@ describe('googleDrive storage client', () => {
       questions: [makeQuestion(0)],
     });
     expect(noToken.saved).toBeNull();
-    expect(noToken.error).toContain('Connect Google Drive');
+    expect(noToken.error).toContain('Sign in');
 
     setDriveAccessToken('token_123', 'teacher@example.com');
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
