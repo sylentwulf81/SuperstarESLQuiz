@@ -22,7 +22,17 @@ import {
 export type { SavedQuestionSet, CloudQuestionBank, SaveBankResult };
 
 // Initialize Firebase App (Auth only; decks are stored locally + in user's Google Drive)
-const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+// On production Vercel host, use same-origin authDomain so signInWithRedirect works
+// without third-party storage partitioning blocking the hidden auth iframe.
+const SAME_ORIGIN_AUTH_HOSTS = new Set(['altgamehub.vercel.app']);
+const effectiveAuthDomain =
+  typeof window !== 'undefined' && SAME_ORIGIN_AUTH_HOSTS.has(window.location.host)
+    ? window.location.host
+    : firebaseConfig.authDomain;
+
+const app = !getApps().length
+  ? initializeApp({ ...firebaseConfig, authDomain: effectiveAuthDomain })
+  : getApp();
 
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
