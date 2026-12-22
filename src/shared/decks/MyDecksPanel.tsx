@@ -13,6 +13,7 @@ import {
   Folder,
   FolderPlus,
   Layers,
+  Loader2,
   Map as MapIcon,
   Pencil,
   Play,
@@ -194,7 +195,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     isBoardOrder: boolean;
     format: DeckFormat;
   } | null>(null);
-  const [importingDrive, setImportingDrive] = useState(false);
+  const [driveImportStage, setDriveImportStage] = useState<'signin' | 'opening' | 'reading' | null>(null);
 
   const cloudSave = isLoggedIn && driveConnected ? saveQuestionBank : undefined;
 
@@ -498,21 +499,29 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
 
   const handleImportFromDrivePicker = async () => {
     sounds.playClick();
-    if (!isLoggedIn) {
-      await loginWithGoogle();
-      if (!hasValidDriveToken()) return;
-    } else if (!driveConnected && !hasValidDriveToken(user?.email)) {
-      const ok = await reconnectDrive();
-      if (!ok) return;
-    }
+    const onStage = (stage: 'picker-open' | 'reading') =>
+      // Once the picker is on screen it takes over; it may never report back if Google rejects it
+      setDriveImportStage(stage === 'reading' ? 'reading' : null);
 
-    setImportingDrive(true);
     try {
-      let picked = await pickAndReadDriveJsonFile(user?.email);
-      if (picked.status === 'needs_auth') {
+      if (!isLoggedIn) {
+        setDriveImportStage('signin');
+        await loginWithGoogle();
+        if (!hasValidDriveToken()) return;
+      } else if (!driveConnected && !hasValidDriveToken(user?.email)) {
+        setDriveImportStage('signin');
         const ok = await reconnectDrive();
         if (!ok) return;
-        picked = await pickAndReadDriveJsonFile(user?.email);
+      }
+
+      setDriveImportStage('opening');
+      let picked = await pickAndReadDriveJsonFile(user?.email, onStage);
+      if (picked.status === 'needs_auth') {
+        setDriveImportStage('signin');
+        const ok = await reconnectDrive();
+        if (!ok) return;
+        setDriveImportStage('opening');
+        picked = await pickAndReadDriveJsonFile(user?.email, onStage);
       }
 
       if (picked.status === 'cancelled' || picked.status === 'needs_auth') {
@@ -530,7 +539,7 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
     } catch {
       toast.error('Could not import that file from Google Drive');
     } finally {
-      setImportingDrive(false);
+      setDriveImportStage(null);
     }
   };
 
@@ -655,13 +664,24 @@ export const MyDecksPanel = React.memo(function MyDecksPanel({
           </button>
           <button
             type="button"
-            disabled={importingDrive || loadingMine}
+            disabled={driveImportStage !== null || loadingMine}
+            aria-busy={driveImportStage !== null}
             onClick={() => void handleImportFromDrivePicker()}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 hover:text-white disabled:opacity-50 border border-white/15 text-sm font-semibold cursor-pointer"
             title="Pick a JSON backup or shared question bank from Google Drive"
           >
-            <CloudDownload className="w-4 h-4 text-emerald-300" />
-            {importingDrive ? 'Opening Drive…' : 'Import from Drive'}
+            {driveImportStage ? (
+              <Loader2 className="w-4 h-4 text-emerald-300 animate-spin" />
+            ) : (
+              <CloudDownload className="w-4 h-4 text-emerald-300" />
+            )}
+            {driveImportStage === 'signin'
+              ? 'Signing in…'
+              : driveImportStage === 'opening'
+              ? 'Opening Drive…'
+              : driveImportStage === 'reading'
+              ? 'Importing…'
+              : 'Import from Drive'}
           </button>
         </div>
       </div>

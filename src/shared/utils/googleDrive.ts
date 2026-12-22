@@ -1304,7 +1304,9 @@ export async function readDriveFileContentById(
  * on any file the user selects—including question banks shared by other teachers.
  */
 export async function pickAndReadDriveJsonFile(
-  userEmail?: string | null
+  userEmail?: string | null,
+  /** Progress for the caller's spinner: the picker is on screen, then a chosen file is being read. */
+  onStage?: (stage: 'picker-open' | 'reading') => void
 ): Promise<DrivePickedFileResult> {
   const token = await resolveDriveToken(userEmail);
   if (!token) {
@@ -1383,6 +1385,7 @@ export async function pickAndReadDriveJsonFile(
               finish({ status: 'error', error: 'No file was returned by Google Drive Picker.' });
               return;
             }
+            onStage?.('reading');
             void readDriveFileContentById(fileId, userEmail).then(({ content, error }) => {
               if (content === null) {
                 finish({
@@ -1399,6 +1402,7 @@ export async function pickAndReadDriveJsonFile(
         .build();
 
       picker.setVisible(true);
+      onStage?.('picker-open');
     } catch (err: any) {
       console.error('Failed to open Google Drive Picker:', err);
       finish({
