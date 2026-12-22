@@ -8,7 +8,7 @@ import { MarioMode, RewardCard, Team, RewardCardActionOptions } from '@/shared/t
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
 import { isCatchUpRestrictedTeam } from '@/games/mario-party-quiz/data/rewards';
 import { shuffleRivalCoinTotals } from '@/games/mario-blast-classic/data/classicRewards';
-import { getCardArt, getRevealArt } from '@/games/mario-party-quiz/data/revealArt';
+import { getCardArt, getRevealArt, themeCardText } from '@/games/mario-party-quiz/data/revealArt';
 import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { sounds } from '@/shared/utils/sound';
 import { MarioCoin } from '@/shared/components/MarioCoin';
@@ -662,7 +662,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                   compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'
                 }`}
               >
-                {card.title}
+                {themeCardText(card.title, themeId)}
               </h4>
               {card.coins > 0 ? (
                 <div className="bg-black/70 border border-yellow-300/80 rounded-full py-0.5 px-2.5 flex items-center gap-1 shadow-md">
@@ -708,11 +708,11 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                   compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'
                 }`}
               >
-                {card.title}
+                {themeCardText(card.title, themeId)}
               </h4>
               {!compact && (
                 <p className="text-[0.625rem] sm:text-xs text-white/95 font-medium leading-snug line-clamp-2 px-0.5">
-                  {card.subtitle}
+                  {themeCardText(card.subtitle, themeId)}
                 </p>
               )}
             </div>
@@ -806,7 +806,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
             </p>
             {phase === 'pick' && showCatchUpNote && isCatchUpRestrictedTeam(teams, currentTeam.id) && (
               <p className="text-[0.625rem] sm:text-xs font-bold text-sky-300 mt-0.5">
-                1st place catch-up: no King Boo, Blue Shell, or Bowser cards
+                {themeCardText('1st place catch-up: no King Boo, Blue Shell, or Bowser cards', themeId)}
               </p>
             )}
           </div>
@@ -950,7 +950,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                       <h3 className="font-mario text-2xl sm:text-3xl text-yellow-100 text-shadow-mario leading-tight">
                         {mushroomBoost && selectedCard.coins > 0
                             ? `+${selectedCard.coins * 2} Coins`
-                            : selectedCard.title}
+                            : themeCardText(selectedCard.title, themeId)}
                       </h3>
                       {isClassicRoundEnderCard && (
                         <RoundOverStamp className="mt-2 text-sm sm:text-lg" />
@@ -963,7 +963,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                   >
                     {!isClassicMode && isStandardRevealCard(selectedCard.type) && (
                       <p className="font-mario text-xl sm:text-2xl text-amber-200 leading-tight text-center">
-                        {selectedCard.subtitle}
+                        {themeCardText(selectedCard.subtitle, themeId)}
                       </p>
                     )}
 
@@ -1302,7 +1302,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                           <div className="shrink-0 w-full h-[9.5rem] sm:h-[10.5rem]">
                             <DiceRoller
                               layout="horizontal"
-                              title="Roll King Boo's Die!"
+                              title={themeCardText("Roll King Boo's Die!", themeId)}
                               rollingTitle="Rolling for every rival..."
                               rollButtonLabel="ROLL THE DIE!"
                               rolledDetail={
@@ -1791,7 +1791,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                         >
                           {getCardIcon(card.type, 'w-6 h-6 sm:w-7 sm:h-7')}
                           <span className="font-mario text-[0.625rem] sm:text-xs text-yellow-100 leading-tight mt-1 line-clamp-2">
-                            {card.title}
+                            {themeCardText(card.title, themeId)}
                           </span>
                         </div>
                       );

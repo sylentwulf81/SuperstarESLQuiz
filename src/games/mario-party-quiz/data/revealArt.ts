@@ -108,24 +108,27 @@ export function pickMysteryBlockBacks(count: number): string[] {
 export interface TreasureSpot {
   src: string;
   focus: string;
+  /** English place name shown on the card, for students to say when they pick. */
+  name?: string;
 }
 
-const spot = (name: string, focusX: number): TreasureSpot => ({
-  src: `/assets/themes/pokemon/treasure_spot_${name}.jpg`,
+const spot = (file: string, name: string, focusX: number): TreasureSpot => ({
+  name,
+  src: `/assets/themes/pokemon/treasure_spot_${file}.jpg`,
   focus: `${focusX}% 50%`,
 });
 
 const POKEMON_TREASURE_CARD = '/assets/themes/pokemon/treasure_chance.jpg';
 
 export const POKEMON_TREASURE_SPOTS: readonly TreasureSpot[] = [
-  spot('crystal_cave', 75),
-  spot('beach', 20),
-  spot('desert', 72),
-  spot('hot_spring', 75),
-  spot('volcano', 73),
-  spot('town', 60),
-  spot('meadow', 96),
-  spot('ice_cave', 92),
+  spot('crystal_cave', 'Crystal Cave', 75),
+  spot('beach', 'Beach', 20),
+  spot('desert', 'Desert', 72),
+  spot('hot_spring', 'Hot Spring', 75),
+  spot('volcano', 'Volcano', 73),
+  spot('town', 'Town', 60),
+  spot('meadow', 'Green Hills', 96),
+  spot('ice_cave', 'Ice Cave', 92),
 ];
 
 /** The pictures on the Treasure Chance pick cards: different places if the theme has them. */
@@ -141,6 +144,21 @@ export function pickTreasureSpots(theme: CharacterThemeId, count: number): Treas
   return deck.slice(0, count);
 }
 
+const POKEMON_BOO_CARD = '/assets/themes/pokemon/card_boo.jpg';
+
+const POKEMON_KING_BOO_CARD = '/assets/themes/pokemon/card_king_boo.jpg';
+
+/** Card wording for themes that swap a card's character. */
+export function themeCardText(text: string, theme: CharacterThemeId): string {
+  if (theme !== 'pokemon') return text;
+  // King Boo first, so the plain "Boo" rule cannot split the name
+  return text
+    .replace(/👑 (?=King Boo)/gi, '🌀 ')
+    .replace(/\bking boo\b/gi, match => (match === 'KING BOO' ? 'ALAKAZAM' : 'Alakazam'))
+    .replace(/👻 (?=Boo)/g, '🪙 ')
+    .replace(/\bboo\b/gi, match => (match === 'BOO' ? 'GIMMIGHOUL' : 'Gimmighoul'));
+}
+
 export function getRevealArt(type: RewardCardType): string | undefined {
   return REVEAL_ART_BY_TYPE[type];
 }
@@ -153,6 +171,12 @@ export function getCardArt(
 ): string | undefined {
   if (classic && (type === 'super_star_x2' || type === 'mushroom_x2')) {
     return theme === 'pokemon' ? POKEMON_TREASURE_CARD : ART.treasure;
+  }
+  if (theme === 'pokemon' && (type === 'ghost_steal_5' || type === 'boo_steal_5')) {
+    return POKEMON_BOO_CARD;
+  }
+  if (theme === 'pokemon' && (type === 'king_boo' || type === 'boo_steal_10')) {
+    return POKEMON_KING_BOO_CARD;
   }
   return REVEAL_ART_BY_TYPE[type];
 }
@@ -175,7 +199,7 @@ export function preloadRevealArt(characterTheme: CharacterThemeId = 'default') {
     ...getAllCharacterThemeArtUrls(characterTheme),
     ...Object.values(getMysteryTheme(characterTheme).art),
     ...(characterTheme === 'pokemon'
-      ? [POKEMON_TREASURE_CARD, ...POKEMON_TREASURE_SPOTS.map(s => s.src)]
+      ? [POKEMON_BOO_CARD, POKEMON_KING_BOO_CARD, POKEMON_TREASURE_CARD, ...POKEMON_TREASURE_SPOTS.map(s => s.src)]
       : []),
   ];
   for (const src of urls) {

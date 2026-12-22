@@ -23,7 +23,7 @@ import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
 import { logGameSession } from '@/shared/profile/profileStore';
 import { EngineEffect, afterPaint, playEngineSound } from '@/shared/engineFx';
 import { bgm } from '@/shared/utils/bgm';
-import { preloadRevealArt } from '@/games/mario-party-quiz/data/revealArt';
+import { preloadRevealArt, themeCardText } from '@/games/mario-party-quiz/data/revealArt';
 import {
   createTurnBasedState,
   reduceTurnBased,
@@ -94,14 +94,14 @@ export function MarioPartyQuiz({
   const runEffects = useCallback((effects: EngineEffect[]) => {
     for (const effect of effects) {
       if (effect.kind === 'sound') playEngineSound(effect.sound);
-      if (effect.kind === 'toast') showToast(effect.message);
+      if (effect.kind === 'toast') showToast(themeCardText(effect.message, characterTheme));
       if (effect.kind === 'scheduleSuperstar') {
         window.setTimeout(() => {
           setState(prev => reduceTurnBased(prev, { type: 'DECLARE_SUPERSTAR' }).state);
         }, effect.ms);
       }
     }
-  }, [showToast]);
+  }, [showToast, characterTheme]);
 
   const dispatch = useCallback((event: TurnBasedEvent) => {
     setState(prev => {

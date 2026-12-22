@@ -26,7 +26,7 @@ import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
 import { logGameSession } from '@/shared/profile/profileStore';
 import { EngineEffect, afterPaint, playEngineSound } from '@/shared/engineFx';
 import { bgm } from '@/shared/utils/bgm';
-import { preloadRevealArt, getMysteryTheme } from '@/games/mario-party-quiz/data/revealArt';
+import { preloadRevealArt, themeCardText, getMysteryTheme } from '@/games/mario-party-quiz/data/revealArt';
 import {
   createClassicState,
   reduceClassic,
@@ -101,14 +101,14 @@ export function MarioBlastClassic({
   const runEffects = useCallback((effects: EngineEffect[]) => {
     for (const effect of effects) {
       if (effect.kind === 'sound') playEngineSound(effect.sound);
-      if (effect.kind === 'toast') showToast(effect.message);
+      if (effect.kind === 'toast') showToast(themeCardText(effect.message, characterTheme));
       if (effect.kind === 'scheduleSuperstar') {
         window.setTimeout(() => {
           setState(prev => reduceClassic(prev, { type: 'DECLARE_SUPERSTAR' }).state);
         }, effect.ms);
       }
     }
-  }, [showToast]);
+  }, [showToast, characterTheme]);
 
   const dispatch = useCallback((event: ClassicEvent) => {
     setState(prev => {

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff, X, Check, OctagonX, Sparkles, ArrowRight, Star, Ban, ArrowLeft, Layers, Plus, Minus } from 'lucide-react';
 import { GameQuestion, Team } from '@/shared/types';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
-import { getCardArt } from '@/games/mario-party-quiz/data/revealArt';
+import { getCardArt, themeCardText } from '@/games/mario-party-quiz/data/revealArt';
 import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { sounds } from '@/shared/utils/sound';
 import { MarioCoin } from '@/shared/components/MarioCoin';
@@ -639,7 +639,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                           preserve3d
                           bottomLabel={null}
                           badgeText={previewUnclaimed ? 'TEST' : undefined}
-                          previewTitle={previewUnclaimed ? slot.card?.title : undefined}
+                          previewTitle={previewUnclaimed && slot.card ? themeCardText(slot.card.title, themeId) : undefined}
                         />
                         <div className="absolute inset-0 rounded-2xl border-2 border-white/40 overflow-hidden bg-slate-950 [backface-visibility:hidden] [transform:rotateY(180deg)]">
                           {slot.claimedByTeamId && slot.card ? (
@@ -651,7 +651,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                               />
                               <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/15 to-black/90" />
                               <span className="relative font-mario text-[0.5313rem] sm:text-[0.625rem] md:text-xs text-yellow-200 text-shadow-mario leading-tight line-clamp-2">
-                                {slot.card.title}
+                                {themeCardText(slot.card.title, themeId)}
                               </span>
                               {(slot.card.type === 'gold_star' ||
                                 slot.card.type === 'bowser_revolution' ||
@@ -686,7 +686,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                                   slot.card.coins > 0 ? 'text-[36cqw] text-yellow-300' : 'text-[clamp(0.5625rem,14cqw,1rem)]'
                                 }`}
                               >
-                                {slot.card.coins > 0 ? `+${slot.card.coins}` : slot.card.title}
+                                {slot.card.coins > 0 ? `+${slot.card.coins}` : themeCardText(slot.card.title, themeId)}
                               </span>
                             </div>
                           ) : null}

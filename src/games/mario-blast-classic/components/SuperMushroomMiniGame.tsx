@@ -78,6 +78,13 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
       <div className="flex-1 min-h-0 p-4 sm:p-6 flex flex-col">
         <div className="flex-1 min-h-0 grid grid-cols-3 gap-3 sm:gap-5">
           {offers.map((_, idx) => {
+            const { name } = spots[idx];
+            // Same spot on both faces, so the name does not move when the card flips
+            const placeName = name && (
+              <span className="absolute z-10 inset-x-1 bottom-3 font-mario text-[clamp(1.25rem,3.2vw,3.25rem)] leading-tight text-center text-white text-shadow-mario drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)] group-enabled:group-hover:text-yellow-300 group-enabled:group-focus-visible:text-yellow-300">
+                {name}
+              </span>
+            );
             const isChosen = pickedIndex === idx;
             const revealing = pickedIndex !== null;
             const coins = offers[idx];
@@ -88,7 +95,7 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                 type="button"
                 disabled={revealing}
                 onClick={() => handlePick(idx)}
-                className={`relative h-full min-h-0 [perspective:900px] cursor-pointer disabled:cursor-default ${
+                className={`group relative h-full min-h-0 [perspective:900px] cursor-pointer disabled:cursor-default ${
                   isChosen ? 'z-[1]' : ''
                 }`}
               >
@@ -104,7 +111,7 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                 >
                   <div
                     style={{ backfaceVisibility: 'hidden' }}
-                    className={`absolute inset-0 rounded-2xl border-2 overflow-hidden shadow-xl ${
+                    className={`absolute inset-0 rounded-2xl border-2 overflow-hidden shadow-xl group-enabled:group-hover:ring-8 group-enabled:group-focus-visible:ring-8 ring-yellow-300 ${
                       testMode ? 'border-red-300' : 'border-yellow-300'
                     }`}
                   >
@@ -112,7 +119,7 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                       src={spots[idx].src}
                       alt=""
                       style={{ objectPosition: spots[idx].focus }}
-                      className="absolute inset-0 w-full h-full object-cover"
+                      className="absolute inset-0 w-full h-full object-cover group-enabled:group-hover:brightness-125 group-enabled:group-focus-visible:brightness-125"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
                     {testMode ? (
@@ -123,10 +130,17 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                         </span>
                       </div>
                     ) : (
-                      <span className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[0.625rem] sm:text-xs font-black uppercase tracking-widest text-amber-950 bg-yellow-200/95 px-2 py-0.5 rounded-full">
+                      <span
+                        className={`absolute font-black uppercase tracking-widest text-amber-950 bg-yellow-200/95 rounded-full ${
+                          name
+                            ? 'top-3 left-3 text-sm sm:text-lg px-3 py-0.5'
+                            : 'bottom-2 left-1/2 -translate-x-1/2 text-[0.625rem] sm:text-xs px-2 py-0.5'
+                        }`}
+                      >
                         {idx + 1}
                       </span>
                     )}
+                    {placeName}
                   </div>
                   <div
                     style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
@@ -175,6 +189,7 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                         <X className="w-6 h-6 sm:w-7 sm:h-7 text-white" strokeWidth={4} />
                       </span>
                     )}
+                    {placeName}
                   </div>
                 </motion.div>
               </button>

@@ -19,6 +19,7 @@ import {
   getMysteryTheme,
   pickTreasureSpots,
   POKEMON_TREASURE_SPOTS,
+  themeCardText,
 } from '@/games/mario-party-quiz/data/revealArt';
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
@@ -102,11 +103,29 @@ describe('characterThemes', () => {
   it('shows three different places per Pokemon Treasure Chance, all on disk', () => {
     const picked = pickTreasureSpots('pokemon', 3);
     expect(new Set(picked.map(s => s.src)).size).toBe(3);
+    const names = POKEMON_TREASURE_SPOTS.map(s => s.name);
+    expect(names.every(Boolean)).toBe(true);
+    expect(new Set(names).size).toBe(names.length);
+    expect(pickTreasureSpots('default', 3).some(s => s.name)).toBe(false);
     const card = getCardArt('super_star_x2', true, 'pokemon')!;
     for (const url of [card, ...POKEMON_TREASURE_SPOTS.map(s => s.src)]) {
       expect(fs.existsSync(path.join(PUBLIC_DIR, url)), url).toBe(true);
     }
     expect(card).not.toBe(getCardArt('super_star_x2', true, 'default'));
+  });
+
+  it('swaps Boo for Gimmighoul and King Boo for Alakazam in the Pokemon theme', () => {
+    const card = getCardArt('boo_steal_5', true, 'pokemon')!;
+    expect(fs.existsSync(path.join(PUBLIC_DIR, card))).toBe(true);
+    expect(themeCardText('Boo', 'pokemon')).toBe('Gimmighoul');
+    expect(themeCardText('👻 Boo stole 3 coins from Eevee!', 'pokemon')).toBe('🪙 Gimmighoul stole 3 coins from Eevee!');
+    const king = getCardArt('king_boo', true, 'pokemon')!;
+    expect(fs.existsSync(path.join(PUBLIC_DIR, king))).toBe(true);
+    expect(themeCardText('King Boo', 'pokemon')).toBe('Alakazam');
+    expect(themeCardText('👑 KING BOO — SHUFFLE!', 'pokemon')).toBe('🌀 ALAKAZAM — SHUFFLE!');
+    expect(themeCardText("Roll King Boo's Die!", 'pokemon')).toBe("Roll Alakazam's Die!");
+    expect(themeCardText('King Boo', 'default')).toBe('King Boo');
+    expect(themeCardText('Boo', 'default')).toBe('Boo');
   });
 
   it('references only Mystery Block art that exists under public/', () => {
