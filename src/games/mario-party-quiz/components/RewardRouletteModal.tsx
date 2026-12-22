@@ -7,7 +7,7 @@ import {
 import { MarioMode, RewardCard, Team, RewardCardActionOptions } from '@/shared/types';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
 import { isCatchUpRestrictedTeam } from '@/games/mario-party-quiz/data/rewards';
-import { shuffleRivalCoinTotals } from '@/games/mario-blast-classic/data/classicRewards';
+import { kingBooBonus, shuffleRivalCoinTotals } from '@/games/mario-blast-classic/data/classicRewards';
 import { getCardArt, getRevealArt, themeCardText } from '@/games/mario-party-quiz/data/revealArt';
 import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { sounds } from '@/shared/utils/sound';
@@ -1191,6 +1191,10 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                               })}
                             </div>
                           </div>
+                          <p className="shrink-0 flex items-center justify-center gap-2 min-w-0 font-mario text-2xl sm:text-4xl text-yellow-300 text-shadow-mario leading-none">
+                            <span className="truncate">{currentTeam.name} gets +{kingBooBonus(teams, currentTeam.id)}</span>
+                            <MarioCoin size="md" />
+                          </p>
                           <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
                             {kingBooShuffle == null ? (
                               <button

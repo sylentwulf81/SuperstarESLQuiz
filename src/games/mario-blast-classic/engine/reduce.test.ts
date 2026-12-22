@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BlockState, GameQuestion, Team } from '@/shared/types';
+import { applyClassicReward } from './cards';
 import { reduceClassic } from './reduce';
 import { ClassicState, createClassicState } from './types';
 
@@ -167,3 +168,17 @@ describe('automatic round ending', () => {
     expect(state.slots.filter(s => !s.claimedByTeamId)).toHaveLength(8);
   });
 });
+
+describe('King Boo shuffle', () => {
+  it('shuffles the rivals and gives the picker 1 coin per rival', () => {
+    const roster = ['a', 'b', 'c', 'd'].map((id, i) => ({ ...team(id), coins: i * 5 }));
+    const { teams } = applyClassicReward(
+      { id: 'k', type: 'king_boo', title: 'King Boo', subtitle: '', description: '', coins: 0, iconName: '', badgeColor: '' },
+      roster[0],
+      roster
+    );
+    expect(teams[0].coins).toBe(3);
+    expect(teams.slice(1).map(t => t.coins).sort((x, y) => x - y)).toEqual([5, 10, 15]);
+  });
+});
+

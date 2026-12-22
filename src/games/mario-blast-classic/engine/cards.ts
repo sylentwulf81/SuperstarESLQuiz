@@ -1,6 +1,6 @@
 import { RewardCard, RewardCardActionOptions, Team } from '@/shared/types';
 import { EngineEffect, EngineSound } from '@/shared/engineFx';
-import { applyCoinPayout, applyRivalCoinShuffle, isClassicRoundEnder } from '../data/classicRewards';
+import { applyCoinPayout, applyRivalCoinShuffle, kingBooBonus, isClassicRoundEnder } from '../data/classicRewards';
 
 export function applyPayoutToTeam(roster: Team[], teamId: string, amount: number) {
   let awarded = 0;
@@ -151,11 +151,14 @@ export function applyClassicReward(
       break;
     }
     case 'king_boo':
-    case 'boo_steal_10':
+    case 'boo_steal_10': {
       effects.push({ kind: 'sound', sound: 'boo' });
       nextTeams = applyRivalCoinShuffle(nextTeams, drawingTeam.id, options?.coinTotals);
-      effects.push({ kind: 'toast', message: '👑 KING BOO — SHUFFLE!' });
+      const bonus = kingBooBonus(nextTeams, drawingTeam.id);
+      nextTeams = nextTeams.map(t => (t.id === drawingTeam.id ? { ...t, coins: t.coins + bonus } : t));
+      effects.push({ kind: 'toast', message: `👑 KING BOO — SHUFFLE! ${drawingTeam.name} +${bonus} coins!` });
       break;
+    }
     case 'blue_shell': {
       effects.push({ kind: 'sound', sound: 'blueShell' });
       const maxCoins = Math.max(...nextTeams.map(t => t.coins));

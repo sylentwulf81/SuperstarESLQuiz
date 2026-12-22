@@ -68,12 +68,12 @@ const CLASSIC_OVERRIDES: Partial<Record<RewardCardType, Partial<RewardCard>>> = 
   king_boo: {
     subtitle: 'Shuffle the Other Teams’ Coins!',
     description:
-      'King Boo scrambles every rival’s coin total. Your coins stay put!',
+      'King Boo scrambles every rival’s coin total. You keep yours and get +1 per rival!',
   },
   boo_steal_10: {
     subtitle: 'Shuffle the Other Teams’ Coins!',
     description:
-      'King Boo scrambles every rival’s coin total. Your coins stay put!',
+      'King Boo scrambles every rival’s coin total. You keep yours and get +1 per rival!',
   },
 };
 
@@ -437,6 +437,11 @@ export function applyCoinPayout(team: Team, amount: number): {
     bloopered: false,
     heistDifference: 0,
   };
+}
+
+/** King Boo's picker sits out the shuffle, so they get 1 coin for each rival team. */
+export function kingBooBonus(teams: Team[], drawingTeamId: string): number {
+  return teams.filter(t => t.id !== drawingTeamId).length;
 }
 
 /** Reassign rival coin totals among themselves. The drawing team is never included. */
