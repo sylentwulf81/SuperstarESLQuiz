@@ -4,7 +4,8 @@ import { Sparkles, X } from 'lucide-react';
 import { Team } from '@/shared/types';
 import { SuperMushroomOffer } from '@/games/mario-blast-classic/data/classicRewards';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
-import { getCardArt } from '@/games/mario-party-quiz/data/revealArt';
+import { pickTreasureSpots } from '@/games/mario-party-quiz/data/revealArt';
+import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { sounds } from '@/shared/utils/sound';
 import { MarioCoin } from '@/shared/components/MarioCoin';
 import { InkedPayoutReveal } from '@/shared/components/InkedPayoutReveal';
@@ -17,8 +18,6 @@ interface SuperMushroomMiniGameProps {
   onResolved: (coins: SuperMushroomOffer) => void;
   testMode?: boolean;
 }
-
-const TREASURE_ART = getCardArt('super_star_x2', true);
 
 /**
  * Bolt Performance Optimization:
@@ -36,6 +35,9 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
   const char = CHARACTERS[currentTeam.characterId];
   const bloopered = Boolean(currentTeam.blooperNextCoin);
   const picked = pickedIndex !== null ? offers[pickedIndex] : null;
+  const themeId = useCharacterTheme();
+  // Chosen once per chance, so the pictures stay put while the cards flip
+  const [spots] = useState(() => pickTreasureSpots(themeId, offers.length));
 
   useEffect(() => {
     if (pickedIndex === null) {
@@ -106,7 +108,12 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                       testMode ? 'border-red-300' : 'border-yellow-300'
                     }`}
                   >
-                    <img src={TREASURE_ART} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                    <img
+                      src={spots[idx].src}
+                      alt=""
+                      style={{ objectPosition: spots[idx].focus }}
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
                     {testMode ? (
                       <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center gap-1 p-2">
@@ -129,11 +136,12 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                         : 'border-white/25 bg-gradient-to-b from-red-700 via-rose-900 to-slate-950'
                     }`}
                   >
-                    {/* Full-bleed themed mushroom background art */}
+                    {/* The same picture carries over to the back, behind the coins */}
                     <img
-                      src={TREASURE_ART}
+                      src={spots[idx].src}
                       alt=""
-                      className={`absolute inset-0 w-full h-full object-cover object-center ${
+                      style={{ objectPosition: spots[idx].focus }}
+                      className={`absolute inset-0 w-full h-full object-cover ${
                         isChosen ? 'opacity-70' : 'opacity-40 grayscale-[35%]'
                       }`}
                     />

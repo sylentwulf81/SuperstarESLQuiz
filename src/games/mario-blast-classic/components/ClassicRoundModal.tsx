@@ -3,6 +3,7 @@ import { Eye, EyeOff, X, Check, OctagonX, Sparkles, ArrowRight, Star, Ban, Arrow
 import { GameQuestion, Team } from '@/shared/types';
 import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
 import { getCardArt } from '@/games/mario-party-quiz/data/revealArt';
+import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { sounds } from '@/shared/utils/sound';
 import { MarioCoin } from '@/shared/components/MarioCoin';
 import { TeamAvatar } from '@/games/mario-party-quiz/components/TeamAvatar';
@@ -69,6 +70,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
   const showCardFaces = isRoundOver || cardsPeeked;
   const [showScrambledClue, setShowScrambledClue] = useState(false);
   const cardTrayRef = useRef<HTMLDivElement>(null);
+  const themeId = useCharacterTheme();
 
   const scrambledChars = useMemo(() => {
     if (question.type !== 'unscramble') return [];
@@ -643,7 +645,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                           {slot.claimedByTeamId && slot.card ? (
                             <div className="absolute inset-0 bg-slate-950 flex flex-col items-center justify-between p-1.5 sm:p-2 text-center">
                               <img
-                                src={getCardArt(slot.card.type, true)}
+                                src={getCardArt(slot.card.type, true, themeId)}
                                 alt=""
                                 className="absolute inset-0 w-full h-full object-cover"
                               />
@@ -674,7 +676,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                           ) : slot.card ? (
                             <div className="absolute inset-0 bg-slate-950">
                               <img
-                                src={getCardArt(slot.card.type, true)}
+                                src={getCardArt(slot.card.type, true, themeId)}
                                 alt=""
                                 className="absolute inset-0 w-full h-full object-cover"
                               />

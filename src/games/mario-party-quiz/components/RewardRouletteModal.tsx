@@ -9,6 +9,7 @@ import { CHARACTERS } from '@/games/mario-party-quiz/data/characters';
 import { isCatchUpRestrictedTeam } from '@/games/mario-party-quiz/data/rewards';
 import { shuffleRivalCoinTotals } from '@/games/mario-blast-classic/data/classicRewards';
 import { getCardArt, getRevealArt } from '@/games/mario-party-quiz/data/revealArt';
+import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
 import { sounds } from '@/shared/utils/sound';
 import { MarioCoin } from '@/shared/components/MarioCoin';
 import { InkedPayoutReveal } from '@/shared/components/InkedPayoutReveal';
@@ -407,6 +408,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
   const [inkClaimReady, setInkClaimReady] = useState(true);
 
   const charInfo = CHARACTERS[currentTeam.characterId];
+  const themeId = useCharacterTheme();
 
   const teamsMap = useMemo(() => {
     const map = new Map<string, Team>();
@@ -596,7 +598,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
 
   const renderCardFront = (card: RewardCard, picked: boolean, compact = false) => {
     const theme = getCardTheme(card.type);
-    const art = getCardArt(card.type, isClassicMode);
+    const art = getCardArt(card.type, isClassicMode, themeId);
     const specialLabel =
       card.type === 'pow_block'
         ? 'POW'
@@ -751,7 +753,7 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
   const targetOpponent = booTargetTeamId ? teamsMap.get(booTargetTeamId) ?? null : null;
   const swapOpponent = swapTargetTeamId ? teamsMap.get(swapTargetTeamId) ?? null : null;
   const blooperTarget = blooperTargetTeamId ? teamsMap.get(blooperTargetTeamId) ?? null : null;
-  const revealArt = selectedCard ? getCardArt(selectedCard.type, isClassicMode) : undefined;
+  const revealArt = selectedCard ? getCardArt(selectedCard.type, isClassicMode, themeId) : undefined;
   const blooperedPayout =
     isClassicMode &&
     Boolean(currentTeam.blooperNextCoin) &&

@@ -104,13 +104,56 @@ export function pickMysteryBlockBacks(count: number): string[] {
   return Array.from({ length: count }, (_, i) => deck[i % deck.length]);
 }
 
+/** A place to search in Treasure Chance. `focus` keeps its landmark in view on a tall card. */
+export interface TreasureSpot {
+  src: string;
+  focus: string;
+}
+
+const spot = (name: string, focusX: number): TreasureSpot => ({
+  src: `/assets/themes/pokemon/treasure_spot_${name}.jpg`,
+  focus: `${focusX}% 50%`,
+});
+
+const POKEMON_TREASURE_CARD = '/assets/themes/pokemon/treasure_chance.jpg';
+
+export const POKEMON_TREASURE_SPOTS: readonly TreasureSpot[] = [
+  spot('crystal_cave', 75),
+  spot('beach', 20),
+  spot('desert', 72),
+  spot('hot_spring', 75),
+  spot('volcano', 73),
+  spot('town', 60),
+  spot('meadow', 96),
+  spot('ice_cave', 92),
+];
+
+/** The pictures on the Treasure Chance pick cards: different places if the theme has them. */
+export function pickTreasureSpots(theme: CharacterThemeId, count: number): TreasureSpot[] {
+  if (theme !== 'pokemon') {
+    return Array.from({ length: count }, () => ({ src: ART.treasure, focus: '50% 50%' }));
+  }
+  const deck = [...POKEMON_TREASURE_SPOTS];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck.slice(0, count);
+}
+
 export function getRevealArt(type: RewardCardType): string | undefined {
   return REVEAL_ART_BY_TYPE[type];
 }
 
 /** Classic turns the Super Mushroom slot into "Treasure Chance!", with its own art. */
-export function getCardArt(type: RewardCardType, classic: boolean): string | undefined {
-  if (classic && (type === 'super_star_x2' || type === 'mushroom_x2')) return ART.treasure;
+export function getCardArt(
+  type: RewardCardType,
+  classic: boolean,
+  theme: CharacterThemeId = 'default'
+): string | undefined {
+  if (classic && (type === 'super_star_x2' || type === 'mushroom_x2')) {
+    return theme === 'pokemon' ? POKEMON_TREASURE_CARD : ART.treasure;
+  }
   return REVEAL_ART_BY_TYPE[type];
 }
 
@@ -131,6 +174,9 @@ export function preloadRevealArt(characterTheme: CharacterThemeId = 'default') {
     ...ALL_REVEAL_URLS,
     ...getAllCharacterThemeArtUrls(characterTheme),
     ...Object.values(getMysteryTheme(characterTheme).art),
+    ...(characterTheme === 'pokemon'
+      ? [POKEMON_TREASURE_CARD, ...POKEMON_TREASURE_SPOTS.map(s => s.src)]
+      : []),
   ];
   for (const src of urls) {
     if (preloadedArt.has(src)) continue;

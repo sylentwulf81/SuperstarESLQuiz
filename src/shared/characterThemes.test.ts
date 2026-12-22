@@ -14,7 +14,12 @@ import {
   persistCharacterTheme,
   persistMarioMode,
 } from './characterThemes';
-import { getMysteryTheme } from '@/games/mario-party-quiz/data/revealArt';
+import {
+  getCardArt,
+  getMysteryTheme,
+  pickTreasureSpots,
+  POKEMON_TREASURE_SPOTS,
+} from '@/games/mario-party-quiz/data/revealArt';
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
 
@@ -92,6 +97,16 @@ describe('characterThemes', () => {
     for (const url of urls) {
       expect(fs.existsSync(path.join(PUBLIC_DIR, url)), url).toBe(true);
     }
+  });
+
+  it('shows three different places per Pokemon Treasure Chance, all on disk', () => {
+    const picked = pickTreasureSpots('pokemon', 3);
+    expect(new Set(picked.map(s => s.src)).size).toBe(3);
+    const card = getCardArt('super_star_x2', true, 'pokemon')!;
+    for (const url of [card, ...POKEMON_TREASURE_SPOTS.map(s => s.src)]) {
+      expect(fs.existsSync(path.join(PUBLIC_DIR, url)), url).toBe(true);
+    }
+    expect(card).not.toBe(getCardArt('super_star_x2', true, 'default'));
   });
 
   it('references only Mystery Block art that exists under public/', () => {
