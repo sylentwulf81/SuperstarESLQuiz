@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useRef, useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react';
 import { BlockState, GameQuestion, GameTheme } from '@/shared/types';
 import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
+import { logGameSession } from '@/shared/profile/profileStore';
 import { createGameBlocks } from '@/games/mario-party-quiz/createBlocks';
 import { CustomizerModal } from '@/games/mario-party-quiz/components/CustomizerModal';
 import { InvasionTeam, factionOf } from './data/factions';
@@ -142,6 +143,23 @@ export function AlienInvasion({
     const sorted = [...teams].sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0));
     return sorted[0] ? factionOf(sorted[0]).id : 'aliens';
   }, [counts, teams]);
+
+  // Silently log completed Invade the USA sessions to the local Teacher Profile
+  const loggedGameRef = useRef(false);
+  useEffect(() => {
+    if (isVictoryOpen && !loggedGameRef.current && teams.length > 0) {
+      loggedGameRef.current = true;
+      const sorted = [...teams].sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0));
+      logGameSession({
+        gameId: 'alien_invasion',
+        deckName: deck.activeBankName || 'Built-in 50-state deck',
+        teamCount: teams.length,
+        winningTeam: sorted[0]?.name,
+      });
+    } else if (!isVictoryOpen) {
+      loggedGameRef.current = false;
+    }
+  }, [isVictoryOpen, teams, counts, deck.activeBankName]);
 
   const handleStartGame = useCallback((nextTeams: InvasionTeam[]) => {
     void bgm.playOnHostGesture();

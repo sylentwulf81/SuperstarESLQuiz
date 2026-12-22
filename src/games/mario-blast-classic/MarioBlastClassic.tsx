@@ -23,6 +23,7 @@ import { BlockState, CharacterThemeId, GameQuestion, RewardCard, RewardCardActio
 import { loadShowCatchUpNote, persistShowCatchUpNote } from '@/games/mario-party-quiz/data/rewards';
 import { loadClassicTestGame, persistClassicTestGame } from './data/classicRewards';
 import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
+import { logGameSession } from '@/shared/profile/profileStore';
 import { EngineEffect, afterPaint, playEngineSound } from '@/shared/engineFx';
 import { bgm } from '@/shared/utils/bgm';
 import { preloadRevealArt } from '@/games/mario-party-quiz/data/revealArt';
@@ -156,6 +157,23 @@ export function MarioBlastClassic({
     onUpdateBlock,
     showToast,
   });
+
+  // Silently log completed Classic game sessions to the local Teacher Profile
+  const loggedGameRef = useRef(false);
+  useEffect(() => {
+    if (view === 'superstar' && !loggedGameRef.current && teams.length > 0) {
+      loggedGameRef.current = true;
+      const winner = [...teams].sort((a, b) => b.coins - a.coins)[0];
+      logGameSession({
+        gameId: 'super_quiz_classic',
+        deckName: deck.activeBankName || 'Built-in deck',
+        teamCount: teams.length,
+        winningTeam: winner?.name,
+      });
+    } else if (view !== 'superstar') {
+      loggedGameRef.current = false;
+    }
+  }, [view, teams, deck.activeBankName]);
 
   const activeTeam = classicActiveTeam(state);
   const openedBlocksCount = classicOpenedCount(state);

@@ -20,6 +20,7 @@ import { useStageScale } from '@/shared/hooks/useStageScale';
 import { GameQuestion, RewardCard, GameTheme, CharacterThemeId, RewardCardActionOptions, Team, BlockState, UNIFIED_MARIO_DECK_THEME } from '@/shared/types';
 import { loadShowCatchUpNote, persistShowCatchUpNote } from './data/rewards';
 import { useUniversalDeck } from '@/shared/decks/useUniversalDeck';
+import { logGameSession } from '@/shared/profile/profileStore';
 import { EngineEffect, afterPaint, playEngineSound } from '@/shared/engineFx';
 import { bgm } from '@/shared/utils/bgm';
 import { preloadRevealArt } from '@/games/mario-party-quiz/data/revealArt';
@@ -146,6 +147,23 @@ export function MarioPartyQuiz({
     onUpdateBlock,
     showToast,
   });
+
+  // Silently log completed Blast game sessions to the local Teacher Profile
+  const loggedGameRef = useRef(false);
+  useEffect(() => {
+    if (view === 'superstar' && !loggedGameRef.current && teams.length > 0) {
+      loggedGameRef.current = true;
+      const winner = [...teams].sort((a, b) => b.coins - a.coins)[0];
+      logGameSession({
+        gameId: 'super_quiz_blast',
+        deckName: deck.activeBankName || 'Built-in deck',
+        teamCount: teams.length,
+        winningTeam: winner?.name,
+      });
+    } else if (view !== 'superstar') {
+      loggedGameRef.current = false;
+    }
+  }, [view, teams, deck.activeBankName]);
 
   const activeTeam = activeTeamOf(state);
   const openedBlocksCount = openedBlockCount(state);

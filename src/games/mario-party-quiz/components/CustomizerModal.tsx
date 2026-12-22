@@ -49,6 +49,7 @@ import { US_STATES } from '@/shared/usStates';
 import { THEME_UI } from '@/shared/themeMeta';
 import { sounds } from '@/shared/utils/sound';
 import { useAuth } from '@/shared/context/AuthContext';
+import { AccountMenu } from '@/shared/components/AccountMenu';
 import { Avatar, AvatarImage, AvatarFallback } from '@/shared/components/ui/avatar';
 import { ImageUploader } from './ImageUploader';
 import { MarioCoin } from '@/shared/components/MarioCoin';
@@ -1534,6 +1535,10 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
           </div>
 
           <div className="flex items-center justify-end gap-2">
+            {view === 'games' ? (
+              <AccountMenu />
+            ) : (
+            <>
             {view === 'editor' && (
               <div className="hidden sm:flex items-center gap-2">
                 <span
@@ -1700,6 +1705,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                 <Check className="w-4 h-4" />
                 <span>Done</span>
               </button>
+            ) : standalone ? (
+              <AccountMenu />
             ) : (
               <button
                 type="button"
@@ -1710,6 +1717,8 @@ export const CustomizerModal: React.FC<CustomizerModalProps> = React.memo(functi
                 <Play className="w-4 h-4 fill-current" />
                 <span>Play</span>
               </button>
+            )}
+            </>
             )}
           </div>
         </div>
