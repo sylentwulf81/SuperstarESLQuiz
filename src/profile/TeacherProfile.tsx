@@ -3,16 +3,20 @@ import {
   ArrowLeft,
   Calendar,
   Cloud,
+  Download,
   ExternalLink,
   Flame,
   Gamepad2,
   Layers,
+  SlidersHorizontal,
   Trash2,
   Trophy,
   User,
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { CharacterThemeId } from '@/shared/types';
+import { CHARACTER_THEME_LIST } from '@/shared/characterThemes';
 import { Avatar, AvatarFallback, AvatarImage } from '@/shared/components/ui/avatar';
 import { AccountMenu } from '@/shared/components/AccountMenu';
 import { useAuth } from '@/shared/context/AuthContext';
@@ -21,11 +25,15 @@ import {
   clearGameHistory,
   computeProfileStats,
   deleteGameSession,
+  exportSessionsToCsv,
   GAME_LABELS,
   loadProfileData,
   LoggedGameId,
+  ProfilePreferences,
   TeacherProfileData,
+  toLocalDateKey,
   updateProfileMeta,
+  updateProfilePreferences,
 } from '@/shared/profile/profileStore';
 import { sounds } from '@/shared/utils/sound';
 
@@ -81,6 +89,67 @@ export function TeacherProfile({ onExitToLauncher }: TeacherProfileProps) {
     sounds.playClick();
     setProfile(clearGameHistory());
     toast('Cleared game history');
+  };
+
+  const handleExportCsv = () => {
+    if (profile.sessions.length === 0) {
+      toast('No game history to export yet');
+      return;
+    }
+    sounds.playClick();
+    const csv = exportSessionsToCsv(filteredSessions);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `superstaresl-game-history-${toLocalDateKey(new Date().toISOString())}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success('Exported game history CSV');
+  };
+
+  const handlePrefChange = (patch: Partial<ProfilePreferences>) => {
+    sounds.playClick();
+    setProfile(updateProfilePreferences(patch));
+  };
+
+  // Build 12-week (84-day) calendar heatmap aligned by week columns (Sun..Sat)
+  const heatmapWeeks = useMemo(() => {
+    const today = new Date();
+    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const start = new Date(end);
+    start.setDate(end.getDate() - 83);
+    // Pad back to Sunday so columns align cleanly
+    start.setDate(start.getDate() - start.getDay());
+
+    const weeks: { key: string; label: string; count: number; future: boolean }[][] = [];
+    const cursor = new Date(start);
+    while (cursor <= end) {
+      const col: { key: string; label: string; count: number; future: boolean }[] = [];
+      for (let d = 0; d < 7; d++) {
+        const key = toLocalDateKey(cursor.toISOString());
+        const future = cursor > end;
+        col.push({
+          key,
+          label: cursor.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+          count: future ? 0 : stats.countsByDate[key] ?? 0,
+          future,
+        });
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      weeks.push(col);
+    }
+    return weeks;
+  }, [stats.countsByDate]);
+
+  const heatCellClass = (count: number, future: boolean) => {
+    if (future) return 'bg-transparent';
+    if (count === 0) return 'bg-slate-800/80 border-white/5';
+    if (count === 1) return 'bg-amber-500/40 border-amber-400/40';
+    if (count === 2) return 'bg-amber-500/70 border-amber-300/60';
+    return 'bg-amber-400 border-yellow-200 shadow-[0_0_8px_rgba(251,191,36,0.45)]';
   };
 
   const formatPlayedAt = (iso: string) => {
@@ -248,6 +317,104 @@ export function TeacherProfile({ onExitToLauncher }: TeacherProfileProps) {
           </div>
         </section>
 
+        {/* Activity Calendar Heatmap (Last 12 Weeks) */}
+        <section className="rounded-3xl bg-slate-900/80 border border-white/10 p-5 sm:p-6 shadow-xl space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-amber-300" />
+              <h3 className="font-bold text-white">Activity Calendar</h3>
+              <span className="text-xs text-slate-400">Last 12 weeks</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[0.6875rem] text-slate-400">
+              <span>Less</span>
+              <span className="w-3 h-3 rounded-sm bg-slate-800/80 border border-white/5" />
+              <span className="w-3 h-3 rounded-sm bg-amber-500/40 border border-amber-400/40" />
+              <span className="w-3 h-3 rounded-sm bg-amber-500/70 border border-amber-300/60" />
+              <span className="w-3 h-3 rounded-sm bg-amber-400 border border-yellow-200" />
+              <span>More</span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto pb-1">
+            <div className="inline-flex gap-1.5">
+              {heatmapWeeks.map((week, wIdx) => (
+                <div key={wIdx} className="flex flex-col gap-1.5">
+                  {week.map(day => (
+                    <div
+                      key={day.key}
+                      title={day.future ? undefined : `${day.label}: ${day.count} ${day.count === 1 ? 'game' : 'games'}`}
+                      className={`w-4 h-4 sm:w-5 sm:h-5 rounded border transition-transform ${
+                        day.future ? 'border-transparent' : 'hover:scale-125'
+                      } ${heatCellClass(day.count, day.future)}`}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Classroom Preferences */}
+        <section className="rounded-3xl bg-slate-900/80 border border-white/10 p-5 sm:p-6 shadow-xl space-y-4">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-indigo-300" />
+            <h3 className="font-bold text-white">Default Preferences</h3>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-400">
+              Preferred Character Theme
+              <select
+                value={profile.preferences.preferredCharacterTheme}
+                onChange={e =>
+                  handlePrefChange({ preferredCharacterTheme: e.target.value as CharacterThemeId })
+                }
+                className="bg-slate-950/70 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-400/60"
+              >
+                {CHARACTER_THEME_LIST.map(t => (
+                  <option key={t.id} value={t.id} className="bg-slate-900">
+                    {t.emoji} {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-400">
+              Default Starting Coins
+              <select
+                value={profile.preferences.defaultStartingCoins}
+                onChange={e =>
+                  handlePrefChange({ defaultStartingCoins: Number(e.target.value) })
+                }
+                className="bg-slate-950/70 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-400/60"
+              >
+                {[0, 5, 10, 15, 20].map(coins => (
+                  <option key={coins} value={coins} className="bg-slate-900">
+                    {coins} Coins
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex flex-col gap-1.5 text-xs font-semibold text-slate-400">
+              <span>Default Sound</span>
+              <button
+                type="button"
+                onClick={() =>
+                  handlePrefChange({ defaultSoundEnabled: !profile.preferences.defaultSoundEnabled })
+                }
+                className={`px-3 py-2 rounded-xl border text-sm font-semibold text-left cursor-pointer transition-colors ${
+                  profile.preferences.defaultSoundEnabled
+                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                    : 'bg-slate-950/70 border-white/15 text-slate-400'
+                }`}
+              >
+                {profile.preferences.defaultSoundEnabled ? 'Sound On' : 'Muted by Default'}
+              </button>
+            </div>
+          </div>
+        </section>
+
         {/* Recent Games History */}
         <section className="rounded-3xl bg-slate-900/80 border border-white/10 overflow-hidden shadow-xl">
           <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
@@ -274,6 +441,16 @@ export function TeacherProfile({ onExitToLauncher }: TeacherProfileProps) {
                   {opt === 'all' ? 'All' : GAME_LABELS[opt].shortTitle}
                 </button>
               ))}
+              {filteredSessions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-sky-200 hover:bg-sky-950/50 border border-sky-400/35 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  CSV
+                </button>
+              )}
               {profile.sessions.length > 0 && (
                 <button
                   type="button"
