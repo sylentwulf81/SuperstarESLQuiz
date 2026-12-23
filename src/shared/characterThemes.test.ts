@@ -139,6 +139,15 @@ describe('characterThemes', () => {
     expect(getCardArt('coins_3', true, 'winter')).not.toContain('pokemon');
   });
 
+  it('turns Bowser\'s Fury into Gengar\'s Gulp in the Pokemon theme', () => {
+    const art = getCardArt('bowser_fury', true, 'pokemon')!;
+    expect(art).toContain('/themes/pokemon/');
+    expect(fs.existsSync(path.join(PUBLIC_DIR, art))).toBe(true);
+    expect(themeCardText("Bowser's Fury", 'pokemon')).toBe("Gengar's Gulp");
+    expect(themeCardText("🔥 BOWSER'S FURY! -5 coins to every rival!", 'pokemon')).toBe("🔥 GENGAR'S GULP! -5 coins to every rival!");
+    expect(themeCardText("Bowser's Fury", 'default')).toBe("Bowser's Fury");
+  });
+
   it('calls Mystery Blocks "Lucky Cards" in the Pokemon theme', () => {
     const art = getCardArt('mystery_blocks', true, 'pokemon')!;
     expect(fs.existsSync(path.join(PUBLIC_DIR, art))).toBe(true);

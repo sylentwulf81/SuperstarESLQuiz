@@ -160,6 +160,7 @@ const POKEMON_CARD_ART: Partial<Record<RewardCardType, string>> = {
   boo_steal_5: pokemonCard('boo'),
   king_boo: pokemonCard('king_boo'),
   boo_steal_10: pokemonCard('king_boo'),
+  bowser_fury: pokemonCard('gengar'),
 };
 
 /** Card wording for themes that swap a card's character. */
@@ -176,7 +177,8 @@ export function themeCardText(text: string, theme: CharacterThemeId): string {
     .replace(/👑 (?=King Boo)/gi, '🌀 ')
     .replace(/\bking boo\b/gi, match => (match === 'KING BOO' ? 'ALAKAZAM' : 'Alakazam'))
     .replace(/👻 (?=Boo)/g, '🪙 ')
-    .replace(/\bboo\b/gi, match => (match === 'BOO' ? 'GIMMIGHOUL' : 'Gimmighoul'));
+    .replace(/\bboo\b/gi, match => (match === 'BOO' ? 'GIMMIGHOUL' : 'Gimmighoul'))
+    .replace(/\bbowser['’]s fury\b/gi, match => (match === match.toUpperCase() ? "GENGAR'S GULP" : "Gengar's Gulp"));
 }
 
 export function getRevealArt(type: RewardCardType): string | undefined {

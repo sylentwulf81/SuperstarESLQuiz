@@ -6,7 +6,7 @@ import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 import { GameQuestion } from '@/shared/types';
 import { MarkedPrompt } from '@/shared/components/MarkedPrompt';
 import { useCharacterTheme } from '@/shared/context/CharacterThemeContext';
-import { getMysteryTheme } from '@/games/mario-party-quiz/data/revealArt';
+import { getMysteryTheme, themeCardText } from '@/games/mario-party-quiz/data/revealArt';
 import { RoundOverReason } from '../engine';
 
 export type { RoundOverReason } from '../engine';
@@ -78,14 +78,15 @@ export const RoundOverOverlay: React.FC<RoundOverOverlayProps> = React.memo(func
   useBodyScrollLock();
   const [showAnswerPreview, setShowAnswerPreview] = useState(false);
   const copy = COPY[reason];
-  const mysteryTheme = getMysteryTheme(useCharacterTheme());
+  const themeId = useCharacterTheme();
+  const mysteryTheme = getMysteryTheme(themeId);
   const hitCard = reason === 'gold_star' || reason === 'bowser_revolution' || reason === 'bowser_fury' || reason === 'piranha';
   const body =
     reason === 'cards' && cardCount
       ? `All ${cardCount} cards claimed`
       : reason === 'piranha'
       ? `${mysteryTheme.piranha.name}!`
-      : copy.body;
+      : themeCardText(copy.body, themeId);
 
   const answerText = React.useMemo(() => {
     if (!question) return undefined;
