@@ -331,11 +331,25 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
                       testMode ? 'border-red-300' : 'border-amber-300'
                     }`}
                   >
-                    <img
-                      src={blockBacks[idx].src}
-                      alt=""
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
+                    {blockBacks[idx].video ? (
+                      // The still picture shows until the loop has loaded
+                      <video
+                        src={blockBacks[idx].video}
+                        poster={blockBacks[idx].src}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        aria-hidden
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={blockBacks[idx].src}
+                        alt=""
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                    )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
                     {testMode ? (
                       <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-1 p-2 text-center">

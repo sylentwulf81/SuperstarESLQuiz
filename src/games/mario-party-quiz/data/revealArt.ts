@@ -100,6 +100,8 @@ export interface BlockBack {
   src: string;
   /** English color name shown on the card, for students to say when they pick. */
   name?: string;
+  /** A looping clip played over `src`, which is its first frame. */
+  video?: string;
 }
 
 /** The Pokemon theme hides each Lucky Card behind a colored treasure chest instead. */
@@ -114,7 +116,10 @@ export const POKEMON_CHEST_BACKS: readonly BlockBack[] = [
   'Brown',
   'Black',
   'White',
-].map(name => ({ name, src: `/assets/themes/pokemon/chest_${name.toLowerCase()}.jpg` }));
+].map(name => {
+  const file = `/assets/themes/pokemon/chest_${name.toLowerCase()}`;
+  return { name, src: `${file}.jpg`, video: `${file}.mp4` };
+});
 
 export function pickMysteryBlockBacks(count: number, theme: CharacterThemeId = 'default'): BlockBack[] {
   const deck: BlockBack[] =

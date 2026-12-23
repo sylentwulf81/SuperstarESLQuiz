@@ -165,6 +165,12 @@ describe('characterThemes', () => {
     const backs = pickMysteryBlockBacks(10, 'pokemon');
     expect(new Set(backs.map(b => b.name)).size).toBe(10);
     expect(backs.every(b => b.src === `/assets/themes/pokemon/chest_${b.name!.toLowerCase()}.jpg`)).toBe(true);
+    expect(backs.every(b => b.video === b.src.replace('.jpg', '.mp4'))).toBe(true);
+    for (const back of backs) {
+      for (const url of [back.src, back.video!]) {
+        expect(fs.existsSync(path.join(PUBLIC_DIR, url)), `Asset does not exist on disk: ${url}`).toBe(true);
+      }
+    }
     const plain = pickMysteryBlockBacks(6);
     expect(plain.every(b => b.src.includes('treasureblock_') && !b.name)).toBe(true);
   });
