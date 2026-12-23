@@ -81,7 +81,7 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
             const { name } = spots[idx];
             // Same spot on both faces, so the name does not move when the card flips
             const placeName = name && (
-              <span className="absolute z-10 inset-x-1 bottom-3 font-mario text-[clamp(1.25rem,3.2vw,3.25rem)] leading-tight text-center text-white text-shadow-mario drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)] group-enabled:group-hover:text-yellow-300 group-enabled:group-focus-visible:text-yellow-300">
+              <span className="absolute z-10 inset-x-1 bottom-3 font-mario text-[clamp(1.25rem,3.2vw,3.25rem)] leading-tight text-center text-white text-shadow-mario group-enabled:group-hover:text-yellow-300 group-enabled:group-focus-visible:text-yellow-300">
                 {name}
               </span>
             );
@@ -156,7 +156,7 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                       alt=""
                       style={{ objectPosition: spots[idx].focus }}
                       className={`absolute inset-0 w-full h-full object-cover ${
-                        isChosen ? 'opacity-70' : 'opacity-40 grayscale-[35%]'
+                        isChosen ? 'opacity-70' : 'opacity-40'
                       }`}
                     />
                     <div
@@ -174,7 +174,7 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                     ) : (
                       <div className="relative z-10 flex flex-col items-center justify-center gap-2 sm:gap-3">
                         <div className="inline-flex items-center gap-2 sm:gap-3">
-                          <span className="font-mario text-[clamp(3rem,9vw,6.25rem)] text-yellow-300 leading-none text-shadow-mario drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]">
+                          <span className="font-mario text-[clamp(3rem,9vw,6.25rem)] text-yellow-300 leading-none text-shadow-mario">
                             +{coins}
                           </span>
                           <MarioCoin size="2xl" />
