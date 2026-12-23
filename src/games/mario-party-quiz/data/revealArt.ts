@@ -95,8 +95,30 @@ export const TREASURE_BLOCK_BACKS = [
   '/assets/effects/treasureblock_purple.jpeg',
 ] as const;
 
-export function pickMysteryBlockBacks(count: number): string[] {
-  const deck = [...TREASURE_BLOCK_BACKS];
+/** The picture on the back of a Lucky Card. */
+export interface BlockBack {
+  src: string;
+  /** English color name shown on the card, for students to say when they pick. */
+  name?: string;
+}
+
+/** The Pokemon theme hides each Lucky Card behind a colored treasure chest instead. */
+export const POKEMON_CHEST_BACKS: readonly BlockBack[] = [
+  'Red',
+  'Orange',
+  'Yellow',
+  'Green',
+  'Blue',
+  'Purple',
+  'Pink',
+  'Brown',
+  'Black',
+  'White',
+].map(name => ({ name, src: `/assets/themes/pokemon/chest_${name.toLowerCase()}.jpg` }));
+
+export function pickMysteryBlockBacks(count: number, theme: CharacterThemeId = 'default'): BlockBack[] {
+  const deck: BlockBack[] =
+    theme === 'pokemon' ? [...POKEMON_CHEST_BACKS] : TREASURE_BLOCK_BACKS.map(src => ({ src }));
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -215,7 +237,12 @@ export function preloadRevealArt(characterTheme: CharacterThemeId = 'default') {
     ...getAllCharacterThemeArtUrls(characterTheme),
     ...Object.values(getMysteryTheme(characterTheme).art),
     ...(characterTheme === 'pokemon'
-      ? [...Object.values(POKEMON_CARD_ART), POKEMON_TREASURE_CARD, ...POKEMON_TREASURE_SPOTS.map(s => s.src)]
+      ? [
+          ...Object.values(POKEMON_CARD_ART),
+          ...POKEMON_CHEST_BACKS.map(back => back.src),
+          POKEMON_TREASURE_CARD,
+          ...POKEMON_TREASURE_SPOTS.map(s => s.src),
+        ]
       : []),
   ];
   for (const src of urls) {

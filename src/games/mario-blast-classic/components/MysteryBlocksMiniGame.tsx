@@ -170,7 +170,7 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
     }, 420);
   };
 
-  const blockBacks = useMemo(() => pickMysteryBlockBacks(outcomes.length), [outcomes]);
+  const blockBacks = useMemo(() => pickMysteryBlockBacks(outcomes.length, themeId), [outcomes, themeId]);
 
   const faces = useMemo(() => {
     const faceFor = (outcome: MysteryBlockOutcome) => {
@@ -308,7 +308,7 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
                 type="button"
                 disabled={revealing}
                 onClick={() => handlePick(idx)}
-                className={`relative w-full min-h-0 [perspective:900px] cursor-pointer disabled:cursor-default ${
+                className={`group relative w-full min-h-0 [perspective:900px] cursor-pointer disabled:cursor-default ${
                   theme.wholeArt ? 'aspect-[2/3] max-h-full' : 'h-full'
                 } ${
                   isChosen ? 'z-[1]' : ''
@@ -332,7 +332,7 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
                     }`}
                   >
                     <img
-                      src={blockBacks[idx]}
+                      src={blockBacks[idx].src}
                       alt=""
                       className="absolute inset-0 w-full h-full object-cover"
                     />
@@ -351,6 +351,10 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
                           </span>
                         )}
                       </div>
+                    ) : blockBacks[idx].name ? (
+                      <span className="absolute inset-x-1 bottom-3 font-mario text-[clamp(1.5rem,2.6vw,3rem)] leading-tight text-center text-white text-shadow-mario group-enabled:group-hover:text-yellow-300 group-enabled:group-focus-visible:text-yellow-300">
+                        {blockBacks[idx].name}
+                      </span>
                     ) : (
                       <span className="absolute bottom-2.5 left-1/2 -translate-x-1/2 text-[0.6875rem] sm:text-xs font-black uppercase tracking-widest text-amber-950 bg-yellow-200/95 px-2.5 py-0.5 rounded-full shadow">
                         {themeCardText(`Block ${idx + 1}`, themeId)}

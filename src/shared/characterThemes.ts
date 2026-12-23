@@ -110,7 +110,7 @@ export const CHARACTER_THEMES: Record<CharacterThemeId, CharacterThemeConfig> = 
     label: 'Pokemon',
     shortLabel: 'Pokemon',
     emoji: '⚡',
-    description: 'Pokemon teams & Mystery Blocks',
+    description: 'Pokemon teams & Lucky Cards',
     accentGradient: 'from-yellow-300 via-amber-400 to-red-500',
     badgeClass: 'bg-yellow-400/20 text-yellow-100 border-yellow-300/50',
     previewImageUrl: '/assets/themes/pokemon/team_pikachu.jpg',

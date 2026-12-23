@@ -17,6 +17,7 @@ import {
 import {
   getCardArt,
   getMysteryTheme,
+  pickMysteryBlockBacks,
   pickTreasureSpots,
   POKEMON_TREASURE_SPOTS,
   themeCardText,
@@ -146,6 +147,14 @@ describe('characterThemes', () => {
     expect(themeCardText("Bowser's Fury", 'pokemon')).toBe("Gengar's Gulp");
     expect(themeCardText("🔥 BOWSER'S FURY! -5 coins to every rival!", 'pokemon')).toBe("🔥 GENGAR'S GULP! -5 coins to every rival!");
     expect(themeCardText("Bowser's Fury", 'default')).toBe("Bowser's Fury");
+  });
+
+  it('hides Lucky Cards behind a different named color chest each in the Pokemon theme', () => {
+    const backs = pickMysteryBlockBacks(10, 'pokemon');
+    expect(new Set(backs.map(b => b.name)).size).toBe(10);
+    expect(backs.every(b => b.src === `/assets/themes/pokemon/chest_${b.name!.toLowerCase()}.jpg`)).toBe(true);
+    const plain = pickMysteryBlockBacks(6);
+    expect(plain.every(b => b.src.includes('treasureblock_') && !b.name)).toBe(true);
   });
 
   it('calls Mystery Blocks "Lucky Cards" in the Pokemon theme', () => {
