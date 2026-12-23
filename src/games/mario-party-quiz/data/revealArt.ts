@@ -151,7 +151,7 @@ export const POKEMON_TREASURE_SPOTS: readonly TreasureSpot[] = [
   spot('crystal_cave', 'Crystal Cave', 75),
   spot('beach', 'Beach', 20),
   spot('desert', 'Desert', 72),
-  spot('hot_spring', 'Hot Spring', 75),
+  spot('hot_spring', 'Hot Springs', 75),
   spot('volcano', 'Volcano', 73),
   spot('town', 'Town', 60),
   spot('meadow', 'Green Hills', 96),

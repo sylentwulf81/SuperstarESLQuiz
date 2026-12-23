@@ -121,6 +121,8 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
   const selectedTeam = selectedTeamId ? teamsMap.get(selectedTeamId) ?? null : null;
   const isMysteryBlock = question.type === 'mystery_card';
   const selectedAlreadyDrew = Boolean(selectedTeamId && drawnTeamSet.has(selectedTeamId));
+  // Seven or eight rows only fit above the Skip button if each one is shorter
+  const compactRows = teams.length > 6;
   const canSkipSelected =
     Boolean(onTogglePassTeam) &&
     Boolean(selectedTeamId) &&
@@ -271,7 +273,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
               return (
                 <div
                   key={team.id}
-                  className={`relative flex items-center gap-1.5 sm:gap-2 min-w-[16rem] md:min-w-0 p-2 sm:p-2.5 rounded-2xl border-2 transition-all ${
+                  className={`relative flex items-center gap-1.5 sm:gap-2 min-w-[16rem] md:min-w-0 ${compactRows ? 'p-1.5' : 'p-2 sm:p-2.5'} rounded-2xl border-2 transition-all ${
                     alreadyDrew
                       ? 'bg-emerald-950/60 border-emerald-400/50'
                       : isPassed
@@ -323,7 +325,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                         characterId={team.characterId}
                         size="md"
                         customUrl={team.customImageUrl}
-                        className="w-11 h-11 sm:w-12 sm:h-12 md:w-14 md:h-14 rounded-xl ring-2 ring-white/25"
+                        className={`${compactRows ? 'w-11 h-11' : 'w-11 h-11 sm:w-12 sm:h-12 md:w-14 md:h-14'} rounded-xl ring-2 ring-white/25`}
                       />
                       {alreadyDrew && (
                         <span className="absolute -top-1 -right-1 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 border-2 border-slate-900 shadow">
@@ -342,11 +344,11 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                     </span>
                   </button>
 
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <div className="flex items-center gap-1.5 sm:gap-2 bg-black/65 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border border-amber-300/35">
+                  <div className={`flex gap-1 shrink-0 ${compactRows ? 'flex-row items-center' : 'flex-col items-end'}`}>
+                    <div className={`flex items-center gap-1.5 sm:gap-2 bg-black/65 px-2 sm:px-2.5 ${compactRows ? 'py-1' : 'py-1 sm:py-1.5'} rounded-xl border border-amber-300/35`}>
                       <MarioCoin size="sm" />
                       <span
-                        className={`font-mario text-2xl sm:text-3xl md:text-4xl leading-none tabular-nums tracking-tight ${
+                        className={`font-mario ${compactRows ? 'text-2xl' : 'text-2xl sm:text-3xl md:text-4xl'} leading-none tabular-nums tracking-tight ${
                           team.coins < 0
                             ? 'text-red-400'
                             : 'text-yellow-300'
@@ -356,7 +358,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                       </span>
                     </div>
                     {onAdjustCoins && (
-                      <div className="flex items-center gap-1">
+                      <div className={`flex gap-1 ${compactRows ? 'flex-col' : 'items-center'}`}>
                         <button
                           type="button"
                           onClick={() => {
@@ -365,7 +367,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                           }}
                           title={`Add 1 coin to ${team.name}`}
                           aria-label={`Add 1 coin to ${team.name}`}
-                          className="w-7 h-7 rounded-lg bg-white/10 hover:bg-emerald-600/80 text-white flex items-center justify-center border border-white/20 hover:border-emerald-300 cursor-pointer transition-all active:scale-90"
+                          className={`w-7 ${compactRows ? 'h-5' : 'h-7'} rounded-lg bg-white/10 hover:bg-emerald-600/80 text-white flex items-center justify-center border border-white/20 hover:border-emerald-300 cursor-pointer transition-all active:scale-90`}
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -377,7 +379,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                           }}
                           title={`Deduct 1 coin from ${team.name}`}
                           aria-label={`Deduct 1 coin from ${team.name}`}
-                          className="w-7 h-7 rounded-lg bg-white/10 hover:bg-rose-600/80 text-white flex items-center justify-center border border-white/20 hover:border-rose-300 cursor-pointer transition-all active:scale-90"
+                          className={`w-7 ${compactRows ? 'h-5' : 'h-7'} rounded-lg bg-white/10 hover:bg-rose-600/80 text-white flex items-center justify-center border border-white/20 hover:border-rose-300 cursor-pointer transition-all active:scale-90`}
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -389,6 +391,29 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
             })}
           </div>
 
+          {/* A team that has had its try gets no card this question */}
+          {!isRoundOver && onTogglePassTeam && (
+            <div className="shrink-0 p-2 border-t border-white/10 bg-black/40">
+              <button
+                type="button"
+                disabled={!canSkipSelected}
+                onClick={() => {
+                  if (!canSkipSelected || !selectedTeamId) return;
+                  sounds.playClick();
+                  onTogglePassTeam(selectedTeamId);
+                }}
+                title={selectedTeam ? `${selectedTeam.name} gets no card on this question` : 'Select a team first'}
+                className={`w-full rounded-2xl border-2 py-2 font-mario text-sm sm:text-base inline-flex items-center justify-center gap-2 ${
+                  canSkipSelected
+                    ? 'bg-slate-800 hover:bg-rose-900/80 border-white/20 hover:border-rose-300/60 text-slate-200 hover:text-white cursor-pointer'
+                    : 'bg-slate-900/50 border-white/10 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <Ban className="w-4 h-4" />
+                Skip
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Right Stage: Question Title, Answer Reveal & Mystery Cards */}
@@ -643,7 +668,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                         />
                         <div className="absolute inset-0 rounded-2xl border-2 border-white/40 overflow-hidden bg-slate-950 [backface-visibility:hidden] [transform:rotateY(180deg)]">
                           {slot.claimedByTeamId && slot.card ? (
-                            <div className="absolute inset-0 bg-slate-950 flex flex-col items-center justify-between p-1.5 sm:p-2 text-center">
+                            <div className="absolute inset-0 bg-slate-950 flex flex-col items-center justify-between p-1.5 pt-[30cqw] sm:p-2 sm:pt-[30cqw] text-center">
                               <img
                                 src={getCardArt(slot.card.type, true, themeId)}
                                 alt=""
@@ -690,6 +715,12 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                               </span>
                             </div>
                           ) : null}
+                          {/* Keeps the card number readable once the back is turned away */}
+                          {slot.card && (
+                            <span className="absolute top-[3cqw] left-[3cqw] flex items-center justify-center min-w-[24cqw] h-[24cqw] px-[3cqw] rounded-full bg-black/80 border border-white/60 font-mario text-[15cqw] leading-none text-white tabular-nums">
+                              {idx + 1}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </button>

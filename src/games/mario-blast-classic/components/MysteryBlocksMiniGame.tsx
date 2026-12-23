@@ -195,7 +195,7 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
               coinTextClass: 'text-purple-200',
               mushroom: false,
               inkOriginal: undefined,
-              tag: 'Other team',
+              tag: 'Random team',
               icon: <Gift className="w-16 h-16 sm:w-20 sm:h-20 text-purple-100 drop-shadow-lg" />,
             };
           case 'gift_all':
