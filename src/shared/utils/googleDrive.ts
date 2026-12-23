@@ -876,7 +876,6 @@ export async function saveQuestionBankToDrive(
     }
     return { saved };
   } catch (err: any) {
-    console.error('Failed to save question bank to Google Drive:', err);
     return {
       saved: null,
       error: err?.message || 'Could not save question deck to Google Drive.',
@@ -949,8 +948,7 @@ export async function listQuestionBanksFromDrive(
 
     banks.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
     return banks;
-  } catch (err) {
-    console.error('Failed to list question banks from Google Drive:', err);
+  } catch {
     return [];
   }
 }
@@ -988,7 +986,6 @@ export async function deleteQuestionBankFromDrive(
       fileIdCache.delete(cKey);
       return true;
     }
-    console.error('Failed to delete question bank from Google Drive:', err);
     return false;
   }
 }
@@ -1086,8 +1083,7 @@ export async function saveQuestionsToDrive(
       }
     }
     return true;
-  } catch (err) {
-    console.error('Failed to save working questions to Google Drive:', err);
+  } catch {
     return false;
   }
 }
@@ -1130,7 +1126,6 @@ export async function loadQuestionsFromDrive(
       fileIdCache.delete(cKey);
       return null;
     }
-    console.error('Failed to load working questions from Google Drive:', err);
     return null;
   }
 }
@@ -1289,7 +1284,6 @@ export async function readDriveFileContentById(
     const content = await mediaRes.text();
     return { content };
   } catch (err: any) {
-    console.error('Failed to read picked file from Google Drive:', err);
     return {
       content: null,
       error: err?.message || 'Could not download that file from Google Drive.',
@@ -1404,7 +1398,6 @@ export async function pickAndReadDriveJsonFile(
       picker.setVisible(true);
       onStage?.('picker-open');
     } catch (err: any) {
-      console.error('Failed to open Google Drive Picker:', err);
       finish({
         status: 'error',
         error:

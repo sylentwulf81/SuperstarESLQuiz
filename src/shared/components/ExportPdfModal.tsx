@@ -186,8 +186,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
       });
       setIsGenerating(false);
       onClose();
-    } catch (e) {
-      console.error(e);
+    } catch {
       toast.error('Failed to generate PDF');
       setIsGenerating(false);
     }
@@ -212,8 +211,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = React.memo(function
         deckFormat: effectiveFormat,
       });
       toast.info('Opened PDF in new browser tab for print preview');
-    } catch (e) {
-      console.error(e);
+    } catch {
       toast.error('Could not open PDF preview');
     }
   };

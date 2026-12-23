@@ -161,10 +161,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         toast.info('Sign-in cancelled');
         return;
       }
-      console.error('Login error:', err);
       const code = err?.code || '';
       toast.error('Google sign-in failed', {
-        description: code ? `${code}: ${err?.message || 'Check console logs'}` : (err?.message || 'Check console logs'),
+        description: code ? `${code}: ${err?.message || 'Please try again.'}` : (err?.message || 'Please try again.'),
         duration: 10000,
       });
       setSyncStatus('error');
@@ -199,10 +198,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         toast.info('Sign-in cancelled');
         return false;
       }
-      console.error('Drive reconnect error:', err);
       const code = err?.code || '';
       toast.error('Google sign-in failed', {
-        description: code ? `${code}: ${err?.message || 'Check console logs'}` : (err?.message || 'Check console logs'),
+        description: code ? `${code}: ${err?.message || 'Please try again.'}` : (err?.message || 'Please try again.'),
         duration: 10000,
       });
       setSyncStatus('error');
@@ -213,8 +211,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleLoginGuest = useCallback(async () => {
     try {
       await loginAnonymouslyUser();
-    } catch (err) {
-      console.error('Guest login error:', err);
+    } catch {
+      // stay signed out
     }
   }, []);
 
@@ -225,8 +223,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDriveFolderUrl(null);
       setSyncStatus('idle');
       setLastSyncedAt(null);
-    } catch (err) {
-      console.error('Logout error:', err);
+    } catch {
+      // stay signed in
     }
   }, []);
 

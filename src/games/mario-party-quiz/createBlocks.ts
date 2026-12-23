@@ -305,8 +305,8 @@ export function getSavedWorkingDeck(theme: GameTheme): Question[] {
         return parsed.map((q: Question) => ({ ...q }));
       }
     }
-  } catch (e) {
-    console.warn('Could not read cached questions from localStorage', e);
+  } catch {
+    // fall back to the built-in questions
   }
   return defaultSourceFor(theme).map(q => ({ ...q }));
 }

@@ -209,8 +209,8 @@ class BgmEngine {
       });
       this.tracks = [...BUILTIN_TRACKS, ...customTracks];
       this.notify();
-    } catch (e) {
-      console.warn('Failed to restore custom tracks from IndexedDB:', e);
+    } catch {
+      // the built-in tracks still work
     }
   }
 
@@ -264,8 +264,8 @@ class BgmEngine {
     if (ctx.state === 'suspended') {
       try {
         await ctx.resume();
-      } catch (e) {
-        console.warn('AudioContext resume failed:', e);
+      } catch {
+        // audio stays paused until the next tap
       }
     }
     return ctx;
@@ -344,8 +344,7 @@ class BgmEngine {
       el.volume = this.isMutedState ? 0 : this.volumeState;
       try {
         await el.play();
-      } catch (e) {
-        console.warn('Audio playback issue or pending interaction:', e);
+      } catch {
         if (el.paused && generation === this.playGeneration) {
           this.isPlayingState = false;
           this.notify();
@@ -386,14 +385,12 @@ class BgmEngine {
       try {
         buffer = await renderChiptuneBuffer(track.id);
         if (buffer) this.bufferCache.set(track.id, buffer);
-      } catch (e) {
-        console.error('Chiptune render failed:', e);
+      } catch {
         buffer = null;
       }
     }
     if (generation !== this.playGeneration) return;
     if (!buffer) {
-      console.error('Chiptune buffer missing for', track.id);
       this.isPlayingState = false;
       this.notify();
       return;
@@ -561,8 +558,8 @@ class BgmEngine {
           audioUrl: url,
           fileSize: stored.size,
         });
-      } catch (err) {
-        console.error('Failed to save track to IndexedDB:', err);
+      } catch {
+        // skip this file
       }
     }
 

@@ -25,5 +25,3 @@ export const US_STATE_PATHS: UsStatePath[] = ${JSON.stringify(states, null, 2)};
 
 fs.mkdirSync('src/games/alien-invasion/data', { recursive: true });
 fs.writeFileSync('src/games/alien-invasion/data/usStatePaths.ts', out);
-console.log('states', states.length, 'bytes', out.length);
-console.log(states.map(s => s.id).join(','));

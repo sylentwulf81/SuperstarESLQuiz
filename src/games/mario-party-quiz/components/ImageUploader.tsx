@@ -55,8 +55,7 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
         const dataUrl = await readFileAsDataUrl(file);
         openCropper(dataUrl);
       }
-    } catch (err: unknown) {
-      console.error('Image compression error:', err);
+    } catch {
       setErrorMessage('Could not process image file. Please try another file.');
     } finally {
       setIsProcessing(false);

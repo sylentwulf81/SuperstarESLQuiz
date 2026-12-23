@@ -38,8 +38,8 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ onManualSync, onManual
     try {
       await loginWithGoogle();
       setIsOpen(false);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // sign-in errors are already shown as a toast
     } finally {
       setIsSigningIn(false);
     }

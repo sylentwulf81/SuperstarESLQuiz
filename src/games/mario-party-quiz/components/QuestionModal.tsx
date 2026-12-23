@@ -118,8 +118,8 @@ export const QuestionModal = React.memo(function QuestionModal({
       if (onUpdateQuestionImage) {
         onUpdateQuestionImage(question.blockNumber, compressedDataUrl);
       }
-    } catch (err) {
-      console.error('Failed to compress image:', err);
+    } catch {
+      // keep the current picture
     } finally {
       setIsProcessingImage(false);
       if (fileUploadRef.current) {

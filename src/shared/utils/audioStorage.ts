@@ -62,8 +62,7 @@ export async function getAllStoredAudioTracks(): Promise<StoredAudioTrack[]> {
         reject(request.error || new Error('Failed to retrieve stored tracks'));
       };
     });
-  } catch (error) {
-    console.warn('Could not load audio tracks from IndexedDB:', error);
+  } catch {
     return [];
   }
 }
@@ -113,7 +112,7 @@ export async function deleteAudioTrack(trackId: string): Promise<void> {
         reject(request.error || new Error('Failed to delete audio file from IndexedDB'));
       };
     });
-  } catch (error) {
-    console.error('Error deleting track from IndexedDB:', error);
+  } catch {
+    // the track stays in storage
   }
 }

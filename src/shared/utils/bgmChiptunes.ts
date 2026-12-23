@@ -58,8 +58,7 @@ export async function renderChiptuneBuffer(trackId: string): Promise<AudioBuffer
     try {
       const buffer = await offlineCtx.startRendering();
       return buffer;
-    } catch (e) {
-      console.error('Error generating BGM track buffer:', e);
+    } catch {
       return null;
     }
 }
