@@ -182,7 +182,9 @@ const POKEMON_CARD_ART: Partial<Record<RewardCardType, string>> = {
   boo_steal_5: pokemonCard('boo'),
   king_boo: pokemonCard('king_boo'),
   boo_steal_10: pokemonCard('king_boo'),
-  bowser_fury: pokemonCard('gengar'),
+  // Animated: an animated WebP plays in a plain <img>
+  bowser_fury: '/assets/themes/pokemon/card_gengar.webp',
+  bowser_revolution: pokemonCard('hoopa'),
 };
 
 /** Card wording for themes that swap a card's character. */
@@ -200,7 +202,9 @@ export function themeCardText(text: string, theme: CharacterThemeId): string {
     .replace(/\bking boo\b/gi, match => (match === 'KING BOO' ? 'ALAKAZAM' : 'Alakazam'))
     .replace(/👻 (?=Boo)/g, '🪙 ')
     .replace(/\bboo\b/gi, match => (match === 'BOO' ? 'GIMMIGHOUL' : 'Gimmighoul'))
-    .replace(/\bbowser['’]s fury\b/gi, match => (match === match.toUpperCase() ? "GENGAR'S GULP" : "Gengar's Gulp"));
+    .replace(/\bbowser['’]s fury\b/gi, match => (match === match.toUpperCase() ? "GENGAR'S GULP" : "Gengar's Gulp"))
+    .replace(/\bbowser['’]s revolution\b/gi, match => (match === match.toUpperCase() ? 'HOOPA SWAP' : 'Hoopa Swap'))
+    .replace(/, or Bowser cards\b/g, ', Gengar, or Hoopa cards');
 }
 
 export function getRevealArt(type: RewardCardType): string | undefined {

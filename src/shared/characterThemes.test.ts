@@ -149,6 +149,18 @@ describe('characterThemes', () => {
     expect(themeCardText("Bowser's Fury", 'default')).toBe("Bowser's Fury");
   });
 
+  it('turns Bowser\'s Revolution into Hoopa Swap in the Pokemon theme', () => {
+    const art = getCardArt('bowser_revolution', true, 'pokemon')!;
+    expect(art).toContain('/themes/pokemon/');
+    expect(fs.existsSync(path.join(PUBLIC_DIR, art))).toBe(true);
+    expect(themeCardText("Bowser's Revolution", 'pokemon')).toBe('Hoopa Swap');
+    expect(themeCardText("💥 BOWSER'S REVOLUTION! Eevee swapped with Pikachu!", 'pokemon')).toBe('💥 HOOPA SWAP! Eevee swapped with Pikachu!');
+    expect(themeCardText('1st place catch-up: no King Boo, Blue Shell, or Bowser cards', 'pokemon')).toBe(
+      '1st place catch-up: no Alakazam, Blue Shell, Gengar, or Hoopa cards'
+    );
+    expect(themeCardText("Bowser's Revolution", 'default')).toBe("Bowser's Revolution");
+  });
+
   it('hides Lucky Cards behind a different named color chest each in the Pokemon theme', () => {
     const backs = pickMysteryBlockBacks(10, 'pokemon');
     expect(new Set(backs.map(b => b.name)).size).toBe(10);
