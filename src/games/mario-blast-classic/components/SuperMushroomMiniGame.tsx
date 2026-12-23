@@ -79,9 +79,9 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
         <div className="flex-1 min-h-0 grid grid-cols-3 gap-3 sm:gap-5">
           {offers.map((_, idx) => {
             const { name } = spots[idx];
-            // Same spot on both faces, so the name does not move when the card flips
+            // Drawn once, on top of the flipping card: a copy on each face showed through mirrored
             const placeName = name && (
-              <span className="absolute z-10 inset-x-1 bottom-3 font-mario text-[clamp(1.25rem,3.2vw,3.25rem)] leading-tight text-center text-white text-shadow-mario group-enabled:group-hover:text-yellow-300 group-enabled:group-focus-visible:text-yellow-300">
+              <span className="absolute z-10 inset-x-1.5 bottom-3.5 font-mario text-[clamp(1.25rem,3.2vw,3.25rem)] leading-tight text-center text-white text-shadow-mario group-enabled:group-hover:text-yellow-300 group-enabled:group-focus-visible:text-yellow-300">
                 {name}
               </span>
             );
@@ -140,7 +140,6 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                         {idx + 1}
                       </span>
                     )}
-                    {placeName}
                   </div>
                   <div
                     style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
@@ -189,9 +188,9 @@ export const SuperMushroomMiniGame: React.FC<SuperMushroomMiniGameProps> = React
                         <X className="w-6 h-6 sm:w-7 sm:h-7 text-white" strokeWidth={4} />
                       </span>
                     )}
-                    {placeName}
                   </div>
                 </motion.div>
+                {placeName}
               </button>
             );
           })}

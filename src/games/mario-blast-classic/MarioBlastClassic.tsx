@@ -286,7 +286,11 @@ export function MarioBlastClassic({
             initial={{ opacity: 0, y: 30, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.9 }}
-            className="fixed bottom-6 sm:bottom-8 inset-x-0 mx-auto w-fit max-w-lg z-50 px-5 py-3 rounded-2xl bg-slate-900/95 border-2 border-yellow-400/80 shadow-[0_10px_30px_rgba(0,0,0,0.8)] text-yellow-300 font-bold text-xs sm:text-sm pointer-events-none"
+            className={`fixed bottom-6 sm:bottom-8 inset-x-0 mx-auto w-fit max-w-lg z-50 px-5 py-3 rounded-2xl border-2 shadow-[0_10px_30px_rgba(0,0,0,0.8)] font-bold text-xs sm:text-sm pointer-events-none ${
+              /round over/i.test(toastMessage)
+                ? 'bg-red-600 border-red-200 text-white'
+                : 'bg-slate-900/95 border-yellow-400/80 text-yellow-300'
+            }`}
           >
             {toastMessage}
           </motion.div>

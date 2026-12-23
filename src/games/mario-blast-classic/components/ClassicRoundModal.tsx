@@ -656,7 +656,7 @@ export const ClassicRoundModal = React.memo(function ClassicRoundModal({
                               {(slot.card.type === 'gold_star' ||
                                 slot.card.type === 'bowser_revolution' ||
                                 slot.card.type === 'bowser_fury') && (
-                                <span className="relative text-[0.4688rem] sm:text-[0.5rem] font-black uppercase tracking-wider text-rose-300 bg-rose-950/80 px-1.5 py-0.5 rounded-full border border-rose-400/40">
+                                <span className="relative text-[0.4688rem] sm:text-[0.5rem] font-black uppercase tracking-wider text-white bg-red-600 px-1.5 py-0.5 rounded-full border border-red-200">
                                   Round Over
                                 </span>
                               )}

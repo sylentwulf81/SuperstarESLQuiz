@@ -115,7 +115,7 @@ export const RoundOverOverlay: React.FC<RoundOverOverlayProps> = React.memo(func
         initial={{ scale: 0.65, opacity: 0, rotate: -4 }}
         animate={{ scale: 1, opacity: 1, rotate: 0 }}
         transition={{ type: 'spring', stiffness: 180, damping: 14 }}
-        className={`relative w-full max-w-3xl rounded-[2.5rem] border-4 border-yellow-300 bg-gradient-to-b from-slate-900 to-slate-950 px-5 py-6 sm:px-8 sm:py-8 text-center shadow-[0_0_80px_rgba(250,204,21,0.55)] my-auto ${
+        className={`relative w-full max-w-3xl rounded-[2.5rem] border-4 border-red-500 bg-gradient-to-b from-slate-900 to-slate-950 px-5 py-6 sm:px-8 sm:py-8 text-center shadow-[0_0_80px_rgba(239,68,68,0.55)] my-auto ${
           hitCard ? 'ring-8 ring-red-500/40' : ''
         }`}
       >
@@ -134,7 +134,7 @@ export const RoundOverOverlay: React.FC<RoundOverOverlayProps> = React.memo(func
             initial={{ scale: 1.4, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 220, damping: 12, delay: 0.08 }}
-            className="font-mario text-[clamp(2.5rem,8vw,5.5rem)] text-yellow-300 text-shadow-mario leading-[0.95]"
+            className="font-mario text-[clamp(2.5rem,8vw,5.5rem)] text-red-500 text-shadow-mario leading-[0.95]"
           >
             ROUND OVER!
           </motion.h2>

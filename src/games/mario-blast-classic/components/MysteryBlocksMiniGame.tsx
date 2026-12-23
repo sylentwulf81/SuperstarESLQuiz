@@ -396,7 +396,13 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
                           }`}
                         >
                           {face.tag && (
-                            <span className="px-2.5 py-0.5 rounded-full bg-black/60 border border-white/30 text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-yellow-100">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full border text-[0.625rem] sm:text-xs font-black uppercase tracking-wider ${
+                                face.tag === 'Round over'
+                                  ? 'bg-red-600 border-red-200 text-white'
+                                  : 'bg-black/60 border-white/30 text-yellow-100'
+                              }`}
+                            >
                               {face.tag}
                             </span>
                           )}
@@ -486,7 +492,11 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
         <div className="h-[5.75rem] shrink-0 flex flex-col items-center justify-center gap-1.5">
           {picked && claimReady && (
             <>
-              <p className="font-mario text-base sm:text-xl text-yellow-300 text-center leading-tight">
+              <p
+                className={`font-mario text-base sm:text-xl text-center leading-tight ${
+                  isRoundEnder ? 'text-red-400' : 'text-yellow-300'
+                }`}
+              >
                 {picked.kind === 'treasure' && bloopered
                   ? ''
                   : picked.kind === 'gift_one' && giftWinnerId
@@ -496,7 +506,9 @@ export const MysteryBlocksMiniGame: React.FC<MysteryBlocksMiniGameProps> = React
               <button
                 type="button"
                 onClick={() => onResolved(picked, picked.kind === 'gift_one' ? giftWinnerId ?? undefined : undefined)}
-                className="px-8 py-2.5 bg-gradient-to-r from-emerald-600 to-green-500 text-white font-mario text-lg sm:text-xl rounded-2xl border-2 border-emerald-300 cursor-pointer hover:scale-105 active:scale-95 transition-transform flex items-center gap-2 shadow-xl"
+                className={`px-8 py-2.5 bg-gradient-to-r text-white font-mario text-lg sm:text-xl rounded-2xl border-2 cursor-pointer hover:scale-105 active:scale-95 transition-transform flex items-center gap-2 shadow-xl ${
+                  isRoundEnder ? 'from-red-700 to-red-500 border-red-300' : 'from-emerald-600 to-green-500 border-emerald-300'
+                }`}
               >
                 <Sparkles className="w-5 h-5" />
                 {isRoundEnder

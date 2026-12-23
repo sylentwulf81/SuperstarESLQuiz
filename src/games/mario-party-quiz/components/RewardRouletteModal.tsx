@@ -1432,7 +1432,11 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                             type="button"
                             disabled={!swapOpponent}
                             onClick={handleFinishBowserRevolution}
-                            className="w-full h-full disabled:opacity-50 disabled:cursor-not-allowed px-6 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-orange-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
+                            className={`w-full h-full disabled:opacity-50 disabled:cursor-not-allowed px-6 bg-gradient-to-r text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95 ${
+                              isClassicMode
+                                ? 'from-red-700 to-red-500 border-red-300'
+                                : 'from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 border-orange-300'
+                            }`}
                           >
                             <Flame className="w-7 h-7 shrink-0" />
                             {swapOpponent
@@ -1513,7 +1517,11 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                           <button
                             type="button"
                             onClick={handleFinishBowserFury}
-                            className="w-full h-full px-6 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-red-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
+                            className={`w-full h-full px-6 bg-gradient-to-r text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-red-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95 ${
+                              isClassicMode
+                                ? 'from-red-700 to-red-500'
+                                : 'from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500'
+                            }`}
                           >
                             <Flame className="w-7 h-7" />
                             {isClassicMode ? 'RIVALS −5 — ROUND OVER' : 'APPLY RIVALS −5!'}
@@ -1740,12 +1748,15 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                           <p className="font-mario text-[clamp(2.5rem,12cqh,5rem)] leading-tight text-center text-yellow-300 text-shadow-mario drop-shadow-[0_0_38px_rgba(250,204,21,0.6)]">
                             Treasure Chance!
                           </p>
+                          <p className="font-mario text-[clamp(1.25rem,5cqh,2.25rem)] leading-snug text-center text-white text-shadow-mario text-balance max-w-2xl px-2">
+                            Search a location and you might find treasure! But be careful...
+                          </p>
                         </div>
                         <div className="shrink-0 w-full h-[5.5rem] sm:h-[6.25rem] flex items-center">
                           <button
                             type="button"
                             onClick={handleFinishStandard}
-                            className="w-full h-full px-8 bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-yellow-300 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
+                            className="w-full h-full px-8 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-yellow-200 flex items-center justify-center gap-3 cursor-pointer hover:brightness-110 active:brightness-95"
                           >
                             <Zap className="w-7 h-7" />
                             PICK A TREASURE
@@ -1767,7 +1778,11 @@ export const RewardRouletteModal = React.memo(function RewardRouletteModal({
                           <button
                             type="button"
                             onClick={handleFinishStandard}
-                            className="w-full h-full px-8 bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-400 hover:to-green-300 hover:shadow-[0_0_28px_rgba(52,211,153,0.5)] text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 border-emerald-300/70 flex items-center justify-center gap-3 cursor-pointer"
+                            className={`w-full h-full px-8 bg-gradient-to-r text-white font-mario text-2xl sm:text-3xl rounded-2xl shadow-xl border-2 flex items-center justify-center gap-3 cursor-pointer ${
+                              isClassicMode && selectedCard.type === 'gold_star'
+                                ? 'from-red-700 to-red-500 hover:from-red-600 hover:to-red-400 border-red-300'
+                                : 'from-emerald-600 to-green-500 hover:from-emerald-400 hover:to-green-300 hover:shadow-[0_0_28px_rgba(52,211,153,0.5)] border-emerald-300/70'
+                            }`}
                           >
                             <Sparkles className="w-7 h-7" />
                             {isClassicMode && selectedCard.type === 'gold_star' ? 'CLAIM — ROUND OVER' : 'CLAIM'}
